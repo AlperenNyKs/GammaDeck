@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -26,6 +27,15 @@ public partial class App : Application
         _singleInstance = new Mutex(true, @"Local\GammaDeck.SingleInstance", out bool first);
         if (!first)
         {
+            // Starting the exe again while GammaDeck sits in the tray should bring it up, not do nothing.
+            if (!e.Args.Contains(AutoStart.MinimizedArg) && EventWaitHandle.TryOpenExisting(ShowEventName, out var show))
+            {
+                using (show)
+                {
+                    AllowSetForegroundWindow(-1); // this process is in the foreground; let the running one take it
+                    show.Set();
+                }
+            }
             Shutdown();
             return;
         }
@@ -39,8 +49,17 @@ public partial class App : Application
 
         _gamma = new GammaService();
         var window = new MainWindow(_gamma, config);
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        ThreadPool.RegisterWaitForSingleObject(_showEvent,
+            (_, _) => window.Dispatcher.BeginInvoke(window.QuickOpen), null, Timeout.Infinite, executeOnlyOnce: false);
         if (!e.Args.Contains(AutoStart.MinimizedArg)) window.Show();
     }
+
+    private const string ShowEventName = @"Local\GammaDeck.Show";
+    private EventWaitHandle? _showEvent;
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
 
     protected override void OnExit(ExitEventArgs e)
     {

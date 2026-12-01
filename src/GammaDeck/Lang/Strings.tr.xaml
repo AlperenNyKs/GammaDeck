@@ -124,6 +124,7 @@
 
     <sys:String x:Key="StatusEffectFailed">Windows renk filtresi motoru başlatılamadı; doygunluk / siyah-beyaz / renk körlüğü çalışmıyor.</sys:String>
     <sys:String x:Key="StatusSaved">Profil kaydedildi: {0}</sys:String>
+    <sys:String x:Key="StatusNameTaken">"{0}" adında başka bir profil var; ad değiştirilmedi.</sys:String>
 
     <sys:String x:Key="ScreenDim">Ekran karartma</sys:String>
     <sys:String x:Key="EyeCare">Göz koruma</sys:String>

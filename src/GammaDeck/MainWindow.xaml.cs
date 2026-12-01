@@ -109,6 +109,8 @@ public partial class MainWindow : Window
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); RenderPreview(); };
         _sharpTimer.Tick += (_, _) => { _sharpTimer.Stop(); PushSharpness(); };
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
 
         BuildAdjustPanel();
         BuildChannelsPanel();
@@ -1147,8 +1149,13 @@ public partial class MainWindow : Window
     {
         var p = SelectedProfile;
         if (p == null) return;
+        string oldName = p.Name;
         string name = ProfileNameBox.Text.Trim();
-        if (name.Length > 0) p.Name = name;
+        // Profiles are tracked by name (active profile, startup profile), so names must stay unique.
+        bool nameTaken = name.Length > 0 && _config.Profiles.Any(o => o != p && string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (name.Length > 0 && !nameTaken) p.Name = name;
+        else ProfileNameBox.Text = p.Name;
+        if (_config.LastProfile == oldName) _config.LastProfile = p.Name;
         p.Monitor = SelectedMonitor;
         p.ProcessName = ProcessBox.Text.Trim();
         p.Settings = _current.Clone();
@@ -1156,7 +1163,9 @@ public partial class MainWindow : Window
         _profileDirty = false;
         ProfilesChanged(_selectedProfileIndex);
         UpdateHeader();
-        SetStatus(string.Format(Loc.T("StatusSaved"), p.Name));
+        SetStatus(nameTaken
+            ? string.Format(Loc.T("StatusNameTaken"), name)
+            : string.Format(Loc.T("StatusSaved"), p.Name));
     }
 
     private void NewProfile_Click(object sender, RoutedEventArgs e)
@@ -1407,6 +1416,25 @@ public partial class MainWindow : Window
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
         Dispatcher.BeginInvoke(HandleDisplaySettingsChanged);
 
+    // Waking from sleep or unlocking the PC (Win+L) makes many drivers reset the gamma ramp. With
+    // "Re-apply every 2.5 s" off nothing would put it back, so re-apply once the display is up again.
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(ReapplySoon);
+    }
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect)
+            Dispatcher.BeginInvoke(ReapplySoon);
+    }
+
+    private async void ReapplySoon()
+    {
+        await Task.Delay(1500);
+        if (!_closed) Reapply(force: true);
+    }
+
     private void HandleDisplaySettingsChanged()
     {
         string prevMonitor = SelectedMonitor;
@@ -1622,6 +1650,8 @@ public partial class MainWindow : Window
     {
         _closed = true;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
         _reapplyTimer.Stop();
         _autoTimer.Stop();
         _previewTimer.Stop();
