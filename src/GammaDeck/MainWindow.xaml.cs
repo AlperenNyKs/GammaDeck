@@ -173,10 +173,14 @@ public partial class MainWindow : Window
 
     private string SelectedMonitor => (MonitorBox.SelectedItem as MonitorInfo)?.DeviceName ?? "";
 
+    private string SelectedMonitorId => (MonitorBox.SelectedItem as MonitorInfo)?.Id ?? "";
+
+    // "All monitors" skips displays whose gamma ramp cannot be read (virtual / indirect / remote
+    // displays); writing to them always fails and would report every apply as rejected.
     private IEnumerable<string> Targets(string monitor) =>
         _gamma.Monitors.Any(m => m.DeviceName == monitor)
             ? new[] { monitor }
-            : _gamma.Monitors.Select(m => m.DeviceName);
+            : _gamma.Monitors.Where(m => m.SupportsRamp).Select(m => m.DeviceName);
 
     private bool Apply(string monitor, ColorSettings settings, bool sharpness)
     {
@@ -357,7 +361,7 @@ public partial class MainWindow : Window
     {
         if (manual) _autoTracker.NotifyManualAction(ForegroundProcess.GetActiveProcessName());
 
-        string monitor = _gamma.Monitors.Any(m => m.DeviceName == profile.Monitor) ? profile.Monitor : "";
+        string monitor = MonitorInfo.Resolve(profile.MonitorId, profile.Monitor, _gamma.Monitors);
         bool ok = Apply(monitor, profile.Settings, sharpness: true);
         _current = profile.Settings.Clone();
         _activeProfileName = profile.Name;
@@ -1005,8 +1009,12 @@ public partial class MainWindow : Window
                 string proc = p.ProcessName.Split(',')[0].Trim();
                 badges.Children.Add(MakeMetaBadge(proc, isMonospace: false));
             }
-            if (!string.IsNullOrWhiteSpace(p.Monitor))
-                badges.Children.Add(MakeMetaBadge(p.Monitor.Replace(@"\\.\DISPLAY", "#"), isMonospace: true));
+            if (!string.IsNullOrWhiteSpace(p.Monitor) || !string.IsNullOrWhiteSpace(p.MonitorId))
+            {
+                // Show where the profile applies now; "#?" = its monitor is not connected.
+                string device = MonitorInfo.Resolve(p.MonitorId, p.Monitor, _gamma.Monitors);
+                badges.Children.Add(MakeMetaBadge(device.Length > 0 ? device.Replace(@"\\.\DISPLAY", "#") : "#?", isMonospace: true));
+            }
 
             var textCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             textCol.Children.Add(topRow);
@@ -1157,6 +1165,7 @@ public partial class MainWindow : Window
         else ProfileNameBox.Text = p.Name;
         if (_config.LastProfile == oldName) _config.LastProfile = p.Name;
         p.Monitor = SelectedMonitor;
+        p.MonitorId = SelectedMonitorId;
         p.ProcessName = ProcessBox.Text.Trim();
         p.Settings = _current.Clone();
         _activeProfileName = p.Name;
@@ -1180,6 +1189,7 @@ public partial class MainWindow : Window
         {
             Name = name,
             Monitor = SelectedMonitor,
+            MonitorId = SelectedMonitorId,
             Settings = _current.Clone(),
         };
         _config.Profiles.Add(profile);
@@ -1204,6 +1214,7 @@ public partial class MainWindow : Window
         {
             Name = name,
             Monitor = src?.Monitor ?? SelectedMonitor,
+            MonitorId = src?.MonitorId ?? SelectedMonitorId,
             ProcessName = src?.ProcessName ?? "",
             Settings = (src?.Settings ?? _current).Clone(),
         };
@@ -1450,6 +1461,7 @@ public partial class MainWindow : Window
             if (_gamma.Monitors[i].DeviceName == prevMonitor) { idx = i + 1; break; }
         }
         FillMonitors(idx);
+        BuildProfileCards(); // monitor badges follow the new layout
         Reapply(force: true);
         RefreshNotices();
     }

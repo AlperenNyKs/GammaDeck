@@ -9,8 +9,10 @@ public sealed class Profile
 {
     public string Name { get; set; } = "";
     public string Hotkey { get; set; } = "";
-    /// <summary>GDI device name (e.g. \\.\DISPLAY1); empty = all monitors.</summary>
+    /// <summary>GDI device name (e.g. \\.\DISPLAY1); empty = all monitors. Only used when <see cref="MonitorId"/> is empty.</summary>
     public string Monitor { get; set; } = "";
+    /// <summary>Stable monitor device path; survives reboots and display renumbering (see <see cref="MonitorInfo.Resolve"/>).</summary>
+    public string MonitorId { get; set; } = "";
     /// <summary>Optional foreground executable name(s), comma-separated (e.g. EscapeFromTarkov.exe).</summary>
     public string ProcessName { get; set; } = "";
     public ColorSettings Settings { get; set; } = new();

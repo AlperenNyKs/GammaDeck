@@ -1,13 +1,34 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace GammaDeck;
 
-public sealed record MonitorInfo(string DeviceName, string Label)
+/// <param name="DeviceName">GDI name (\\.\DISPLAYn); can change between sessions.</param>
+/// <param name="Id">Stable monitor device path; empty when Windows does not report one.</param>
+/// <param name="SupportsRamp">False for displays without a readable gamma ramp (virtual / indirect / remote displays).</param>
+public sealed record MonitorInfo(string DeviceName, string Label, string Id = "", bool SupportsRamp = true)
 {
     public override string ToString() => Label;
+
+    /// <summary>
+    /// Finds the GDI device for a saved profile monitor: by stable id first, then (for profiles saved
+    /// before ids existed) by GDI name. Returns "" (= all monitors) when the monitor is not connected.
+    /// </summary>
+    public static string Resolve(string monitorId, string legacyDevice, IReadOnlyList<MonitorInfo> monitors)
+    {
+        if (!string.IsNullOrEmpty(monitorId))
+        {
+            foreach (var m in monitors)
+                if (string.Equals(m.Id, monitorId, StringComparison.OrdinalIgnoreCase)) return m.DeviceName;
+            return "";
+        }
+        foreach (var m in monitors)
+            if (m.DeviceName == legacyDevice) return m.DeviceName;
+        return "";
+    }
 }
 
 /// <summary>
@@ -39,7 +60,7 @@ public sealed class GammaService
             var ramp = GetRamp(m.DeviceName);
             if (ramp != null) _original[m.DeviceName] = ramp;
         }
-        Monitors = list;
+        Monitors = list.Select(m => m with { SupportsRamp = _original.ContainsKey(m.DeviceName) }).ToList();
     }
 
     public bool SetRamp(string device, ushort[] ramp) => !_closed && Write(device, ramp);
@@ -112,18 +133,28 @@ public sealed class GammaService
     private static List<MonitorInfo> EnumerateMonitors()
     {
         var list = new List<MonitorInfo>();
+        Dictionary<string, (string Id, string Name)> targets;
+        try { targets = DisplayConfig.MonitorsByGdiName(); }
+        catch (Exception) { targets = new(); }
+
         var adapter = new Native.DISPLAY_DEVICE { cb = Marshal.SizeOf<Native.DISPLAY_DEVICE>() };
         for (uint i = 0; Native.EnumDisplayDevices(null, i, ref adapter, 0); i++)
         {
             if ((adapter.StateFlags & Native.DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) == 0) continue;
 
-            var monitor = new Native.DISPLAY_DEVICE { cb = Marshal.SizeOf<Native.DISPLAY_DEVICE>() };
-            string friendly = Native.EnumDisplayDevices(adapter.DeviceName, 0, ref monitor, 0)
-                ? monitor.DeviceString
-                : adapter.DeviceString;
+            targets.TryGetValue(adapter.DeviceName, out var target);
+            string friendly = target.Name ?? "";
+            if (friendly.Length == 0)
+            {
+                // No EDID name (e.g. some laptop panels): fall back to the driver's monitor/adapter string.
+                var monitor = new Native.DISPLAY_DEVICE { cb = Marshal.SizeOf<Native.DISPLAY_DEVICE>() };
+                friendly = Native.EnumDisplayDevices(adapter.DeviceName, 0, ref monitor, 0)
+                    ? monitor.DeviceString
+                    : adapter.DeviceString;
+            }
             string number = adapter.DeviceName.Replace(@"\\.\DISPLAY", "");
             string primary = (adapter.StateFlags & Native.DISPLAY_DEVICE_PRIMARY_DEVICE) != 0 ? "  ★" : "";
-            list.Add(new MonitorInfo(adapter.DeviceName, $"{number}: {friendly}{primary}"));
+            list.Add(new MonitorInfo(adapter.DeviceName, $"{number}: {friendly}{primary}", target.Id ?? ""));
         }
         return list;
     }

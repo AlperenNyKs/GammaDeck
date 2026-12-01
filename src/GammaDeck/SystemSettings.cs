@@ -79,29 +79,65 @@ internal static class AutoStart
     }
 }
 
+/// <summary>Active display paths from the Windows display configuration (CCD) API.</summary>
+internal static class DisplayConfig
+{
+    public static Native.PATH_INFO[] ActivePaths()
+    {
+        if (Native.GetDisplayConfigBufferSizes(Native.QDC_ONLY_ACTIVE_PATHS, out uint numPaths, out uint numModes) != 0)
+            return Array.Empty<Native.PATH_INFO>();
+        var paths = new Native.PATH_INFO[numPaths];
+        var modes = new Native.MODE_INFO[numModes];
+        if (Native.QueryDisplayConfig(Native.QDC_ONLY_ACTIVE_PATHS, ref numPaths, paths, ref numModes, modes, IntPtr.Zero) != 0)
+            return Array.Empty<Native.PATH_INFO>();
+        return paths[..(int)numPaths];
+    }
+
+    /// <summary>GDI device name (\\.\DISPLAYn) of a path's source, or null.</summary>
+    public static string? GdiName(Native.PATH_INFO path)
+    {
+        var name = new Native.SOURCE_DEVICE_NAME();
+        name.header.type = Native.DEVICE_INFO_GET_SOURCE_NAME;
+        name.header.size = (uint)Marshal.SizeOf<Native.SOURCE_DEVICE_NAME>();
+        name.header.adapterId = path.sourceInfo.adapterId;
+        name.header.id = path.sourceInfo.id;
+        return Native.DisplayConfigGetDeviceInfo(ref name) == 0 ? name.viewGdiDeviceName : null;
+    }
+
+    /// <summary>
+    /// Per GDI device name: the monitor's device path (stable across reboots and display renumbering,
+    /// unlike \\.\DISPLAYn) and its EDID model name.
+    /// </summary>
+    public static Dictionary<string, (string Id, string Name)> MonitorsByGdiName()
+    {
+        var result = new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in ActivePaths())
+        {
+            string? gdi = GdiName(path);
+            if (gdi == null || result.ContainsKey(gdi)) continue; // cloned displays: keep the first
+
+            var target = new Native.TARGET_DEVICE_NAME();
+            target.header.type = Native.DEVICE_INFO_GET_TARGET_NAME;
+            target.header.size = (uint)Marshal.SizeOf<Native.TARGET_DEVICE_NAME>();
+            target.header.adapterId = path.targetInfo.adapterId;
+            target.header.id = path.targetInfo.id;
+            if (Native.DisplayConfigGetDeviceInfo(ref target) == 0)
+                result[gdi] = (target.monitorDevicePath ?? "", target.monitorFriendlyDeviceName ?? "");
+        }
+        return result;
+    }
+}
+
 /// <summary>Detects displays running in HDR mode (gamma ramps do not apply there).</summary>
 internal static class Hdr
 {
     public static List<string> EnabledDisplays()
     {
         var result = new List<string>();
-        if (Native.GetDisplayConfigBufferSizes(Native.QDC_ONLY_ACTIVE_PATHS, out uint numPaths, out uint numModes) != 0)
-            return result;
-        var paths = new Native.PATH_INFO[numPaths];
-        var modes = new Native.MODE_INFO[numModes];
-        if (Native.QueryDisplayConfig(Native.QDC_ONLY_ACTIVE_PATHS, ref numPaths, paths, ref numModes, modes, IntPtr.Zero) != 0)
-            return result;
-
-        for (int i = 0; i < numPaths; i++)
+        foreach (var path in DisplayConfig.ActivePaths())
         {
-            if (!IsHdr(paths[i].targetInfo)) continue;
-
-            var name = new Native.SOURCE_DEVICE_NAME();
-            name.header.type = Native.DEVICE_INFO_GET_SOURCE_NAME;
-            name.header.size = (uint)Marshal.SizeOf<Native.SOURCE_DEVICE_NAME>();
-            name.header.adapterId = paths[i].sourceInfo.adapterId;
-            name.header.id = paths[i].sourceInfo.id;
-            result.Add(Native.DisplayConfigGetDeviceInfo(ref name) == 0 ? name.viewGdiDeviceName : "?");
+            if (!IsHdr(path.targetInfo)) continue;
+            result.Add(DisplayConfig.GdiName(path) ?? "?");
         }
         return result;
     }
