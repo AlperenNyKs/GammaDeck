@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -29,17 +30,27 @@ public partial class QuickPanel : Window
         if (IsVisible) { Hide(); return; }
         // A click on the tray icon first deactivates (hides) the panel; don't reopen it on that same click.
         if ((DateTime.Now - _hiddenAt).TotalMilliseconds < 300) return;
+        _screen = ScreenPlacement.MonitorAtCursor(); // the tray icon that was just clicked
         Show();
         Refresh();
         PlaceAboveTray();
         Activate();
     }
 
+    private (Int32Rect Bounds, Int32Rect Work, double Dpi, Point Cursor)? _screen;
+
+    /// <summary>
+    /// Puts the panel next to the taskbar on the monitor whose tray was clicked, whichever edge the
+    /// taskbar is on. Works in physical pixels so it is right on every monitor scale.
+    /// </summary>
     private void PlaceAboveTray()
     {
-        var area = SystemParameters.WorkArea;
-        Left = area.Right - ActualWidth - 4;
-        Top = area.Bottom - ActualHeight - 4;
+        if (_screen is not { } s || !IsVisible) return;
+        double scale = s.Dpi / 96.0;
+        var size = new Size(ActualWidth * scale, ActualHeight * scale);
+        var pos = ScreenPlacement.TrayPanelPosition(s.Bounds, s.Work, s.Cursor, size, 4 * scale);
+        Native.SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, (int)pos.X, (int)pos.Y, 0, 0,
+            Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
     }
 
     /// <summary>Re-reads state from the main window. Cheap no-op while hidden.</summary>

@@ -11,6 +11,10 @@
     <AssemblyName>GammaDeck</AssemblyName>
     <RootNamespace>GammaDeck</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WFO0003 suggests the WinForms startup API for DPI mode; this is a WPF app (WinForms only
+         hosts the tray icon), so the manifest is the right place. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <Version>1.3.0</Version>
     <Product>GammaDeck</Product>
     <Description>Screen gamma, tone, color and curves control for games, via the GPU gamma ramp.</Description>

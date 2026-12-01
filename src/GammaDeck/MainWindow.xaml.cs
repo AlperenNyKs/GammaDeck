@@ -93,10 +93,12 @@ public partial class MainWindow : Window
         // The handle must exist even when starting hidden in the tray, for hotkeys.
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
         HwndSource.FromHwnd(_hwnd).AddHook(WndProc);
+        FitToScreen();
 
         _tray = new Forms.NotifyIcon
         {
-            Icon = new System.Drawing.Icon(Application.GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream),
+            Icon = new System.Drawing.Icon(Application.GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream,
+                                           Forms.SystemInformation.SmallIconSize),
             Text = "GammaDeck",
             Visible = true,
         };
@@ -1637,10 +1639,44 @@ public partial class MainWindow : Window
 
     private void Window_Activated(object sender, EventArgs e) => RefreshNotices();
 
+    /// <summary>
+    /// The XAML size suits a large desktop; on small or highly scaled screens (e.g. 1366x768 at 125 %,
+    /// 1080p at 175 %) shrink the window and its minimum size to the work area of the opening monitor.
+    /// </summary>
+    private void FitToScreen()
+    {
+        var (_, work, dpi, _) = ScreenPlacement.MonitorAtCursor();
+        double w = work.Width * 96.0 / dpi, h = work.Height * 96.0 / dpi;
+        if (w <= 0 || h <= 0) return;
+        MinWidth = Math.Min(MinWidth, w);
+        MinHeight = Math.Min(MinHeight, h);
+        Width = Math.Min(Width, w);
+        Height = Math.Min(Height, h);
+    }
+
+    /// <summary>
+    /// A maximized borderless window overhangs the screen by the resize frame; that frame depends on
+    /// the monitor's scale, so it is read from the system instead of using a fixed value.
+    /// </summary>
+    private Thickness MaximizedInset()
+    {
+        uint dpi = Native.GetDpiForWindow(_hwnd);
+        if (dpi == 0) dpi = 96;
+        int px = Native.GetSystemMetricsForDpi(Native.SM_CXSIZEFRAME, dpi)
+               + Native.GetSystemMetricsForDpi(Native.SM_CXPADDEDBORDER, dpi);
+        return new Thickness(px * 96.0 / dpi);
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (WindowState == WindowState.Maximized) RootFrame.Margin = MaximizedInset();
+    }
+
     private void Window_StateChanged(object sender, EventArgs e)
     {
         bool max = WindowState == WindowState.Maximized;
-        RootFrame.Margin = max ? new Thickness(7) : new Thickness(0);
+        RootFrame.Margin = max ? MaximizedInset() : new Thickness(0);
         RootFrame.BorderThickness = max ? new Thickness(0) : new Thickness(1);
         MaxButtonIcon.Text = max ? "\uE923" : "\uE922";
     }

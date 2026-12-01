@@ -339,9 +339,9 @@
                                 <StackPanel x:Name="AdjustPanel" />
                             </ScrollViewer>
 
-                            <StackPanel x:Name="CurvesPage" Visibility="Collapsed">
+                            <ScrollViewer x:Name="CurvesPage" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0" Visibility="Collapsed">
                                 <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Line}"
-                                        BorderThickness="1" CornerRadius="10" Padding="10">
+                                        BorderThickness="1" CornerRadius="10" Padding="10" VerticalAlignment="Top">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,10">
                                             <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Padding="8,3" MinWidth="0"
@@ -353,7 +353,7 @@
                                                    TextWrapping="Wrap" FontSize="11" Margin="2,10,2,0" />
                                     </StackPanel>
                                 </Border>
-                            </StackPanel>
+                            </ScrollViewer>
 
                             <ScrollViewer x:Name="ChannelsPage" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0" Visibility="Collapsed">
                                 <StackPanel x:Name="ChannelsPanel" />
