@@ -96,4 +96,33 @@ public sealed class AppConfigTests : IDisposable
         Assert.Equal(2, loaded.Profiles.Count);
         Assert.Equal("Desktop", loaded.Profiles[0].Name);
     }
+
+    [Fact]
+    public void Save_ReplacesExistingFileAndLeavesNoTempFile()
+    {
+        Directory.CreateDirectory(_tempDir);
+        string path = Path.Combine(_tempDir, "config.json");
+        new AppConfig { LastProfile = "A" }.Save(path);
+
+        Assert.True(new AppConfig { LastProfile = "B" }.Save(path));
+
+        Assert.Equal("B", AppConfig.Load(path).LastProfile);
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void Save_LockedFile_ReturnsFalseAndKeepsOldContent()
+    {
+        Directory.CreateDirectory(_tempDir);
+        string path = Path.Combine(_tempDir, "config.json");
+        new AppConfig { LastProfile = "A" }.Save(path);
+
+        bool ok;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            ok = new AppConfig { LastProfile = "B" }.Save(path);
+
+        Assert.False(ok);
+        Assert.Equal("A", AppConfig.Load(path).LastProfile);
+        Assert.False(File.Exists(path + ".tmp"));
+    }
 }

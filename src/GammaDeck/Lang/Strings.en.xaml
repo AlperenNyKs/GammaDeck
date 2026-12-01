@@ -123,6 +123,7 @@
     <sys:String x:Key="PresetDaylight">Daylight</sys:String>
 
     <sys:String x:Key="StatusEffectFailed">The Windows color filter engine could not be started; saturation / B&amp;W / colorblind have no effect.</sys:String>
+    <sys:String x:Key="StatusAutoStartFailed">Could not change "Start with Windows" (registry access denied).</sys:String>
     <sys:String x:Key="StatusSaved">Profile saved: {0}</sys:String>
     <sys:String x:Key="StatusNameTaken">Another profile is already named "{0}"; the name was not changed.</sys:String>
 

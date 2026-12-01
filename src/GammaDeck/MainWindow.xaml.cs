@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _autoTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private readonly DispatcherTimer _sharpTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly Dictionary<int, Action> _hotkeys = new();
     private readonly AutoProfileTracker _autoTracker = new();
     private readonly QuickPanel _quick;
@@ -110,6 +111,7 @@ public partial class MainWindow : Window
         _autoTimer.Tick += (_, _) => CheckForegroundApp();
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); RenderPreview(); };
         _sharpTimer.Tick += (_, _) => { _sharpTimer.Stop(); PushSharpness(); };
+        _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _config.Save(); };
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -123,6 +125,7 @@ public partial class MainWindow : Window
         ReapplyCheck.IsChecked = _config.Reapply;
         AutoProfileCheck.IsChecked = _config.AutoProfile;
         StartupProfileCheck.IsChecked = _config.ApplyOnStartup;
+        AutoStart.RefreshPath();
         StartupCheck.IsChecked = AutoStart.IsEnabled();
         ResetHotkeyBox.Text = _config.ResetHotkey;
         VersionText.Text = UpdateChecker.CurrentVersionText;
@@ -166,7 +169,9 @@ public partial class MainWindow : Window
         _overlay = new QuickOverlay(Math.Clamp(dimPercent, 0, 80), eyeCare);
         _config.DimPercent = _overlay.DimPercent;
         _config.EyeCare = _overlay.EyeCare;
-        _config.Save();
+        // The dim slider fires on every tick; write the config once it settles.
+        _saveTimer.Stop();
+        _saveTimer.Start();
         ApplyOverlay();
         SchedulePreview();
     }
@@ -1359,7 +1364,12 @@ public partial class MainWindow : Window
         _config.Save();
     }
 
-    private void StartupCheck_Click(object sender, RoutedEventArgs e) => AutoStart.Set(StartupCheck.IsChecked == true);
+    private void StartupCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (AutoStart.Set(StartupCheck.IsChecked == true)) return;
+        StartupCheck.IsChecked = AutoStart.IsEnabled();
+        SetStatus(Loc.T("StatusAutoStartFailed"));
+    }
 
     private void UpdateAutoTimerState() =>
         _autoTimer.IsEnabled = _config.AutoProfile && _config.Profiles.Any(p => !string.IsNullOrWhiteSpace(p.ProcessName));
@@ -1704,6 +1714,11 @@ public partial class MainWindow : Window
         _autoTimer.Stop();
         _previewTimer.Stop();
         _sharpTimer.Stop();
+        if (_saveTimer.IsEnabled)
+        {
+            _saveTimer.Stop();
+            _config.Save();
+        }
         UnregisterHotkeys();
         _quick.CloseForGood();
         _tray.Visible = false;

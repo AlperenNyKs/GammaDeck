@@ -71,11 +71,31 @@ internal static class AutoStart
         catch (Exception) { return false; }
     }
 
-    public static void Set(bool enabled)
+    private static string Command => $"\"{Environment.ProcessPath}\" {MinimizedArg}";
+
+    /// <summary>Returns false when the registry write is blocked (e.g. by policy).</summary>
+    public static bool Set(bool enabled)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (enabled) key.SetValue(Name, $"\"{Environment.ProcessPath}\" {MinimizedArg}");
-        else key.DeleteValue(Name, false);
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (enabled) key.SetValue(Name, Command);
+            else key.DeleteValue(Name, false);
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>If autostart is on but points at an old exe location (app was moved), points it at this exe.</summary>
+    public static void RefreshPath()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            if (key?.GetValue(Name) is string value && !string.Equals(value, Command, StringComparison.OrdinalIgnoreCase))
+                Set(true);
+        }
+        catch (Exception) { /* leave it as it is */ }
     }
 }
 

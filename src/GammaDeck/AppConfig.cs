@@ -57,19 +57,42 @@ public sealed class AppConfig
         catch (Exception)
         {
             // Keep the unreadable file for the user instead of silently overwriting it.
-            string dir = Path.GetDirectoryName(filePath) ?? Dir;
-            File.Copy(filePath, Path.Combine(dir, "config.bad.json"), true);
+            try
+            {
+                string dir = Path.GetDirectoryName(filePath) ?? Dir;
+                File.Copy(filePath, Path.Combine(dir, "config.bad.json"), true);
+            }
+            catch (Exception) { /* backup is best effort */ }
             return CreateDefault();
         }
     }
 
-    public void Save() => Save(DefaultFilePath);
+    public bool Save() => Save(DefaultFilePath);
 
-    internal void Save(string filePath)
+    /// <summary>
+    /// Writes to a temp file and then swaps it in, so a power cut or crash mid-write never leaves
+    /// a truncated config. Returns false (instead of throwing) when the file is locked or not writable.
+    /// </summary>
+    internal bool Save(string filePath)
     {
-        string? dir = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        File.WriteAllText(filePath, JsonSerializer.Serialize(this, Options));
+        string tmp = filePath + ".tmp";
+        try
+        {
+            string? dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(fs, this, Options);
+                fs.Flush(flushToDisk: true);
+            }
+            File.Move(tmp, filePath, overwrite: true);
+            return true;
+        }
+        catch (Exception)
+        {
+            try { File.Delete(tmp); } catch (Exception) { /* ignore */ }
+            return false;
+        }
     }
 
     private static AppConfig CreateDefault() => new()
