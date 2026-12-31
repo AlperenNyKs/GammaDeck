@@ -44,6 +44,9 @@ public sealed class AppConfig
 
     /// <summary>Install new versions by themselves while the PC is idle.</summary>
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>Part of the editor's height the picture takes; set by dragging its lower edge.</summary>
+    public double PictureShare { get; set; } = DefaultPictureShare;
+    internal const double DefaultPictureShare = 0.32;
     /// <summary>Look up game artwork on Steam (sends the game or profile name to Steam's public search).</summary>
     public bool OnlineCovers { get; set; } = true;
     /// <summary>Pressing the active profile's hotkey again goes back to the profile before it.</summary>

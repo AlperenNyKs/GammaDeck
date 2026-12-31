@@ -186,6 +186,7 @@
     <sys:String x:Key="MoveLeft">Move left</sys:String>
     <sys:String x:Key="MoveRight">Move right</sys:String>
     <sys:String x:Key="StatusOrderSaved">Order saved</sys:String>
+    <sys:String x:Key="PictureEdgeTip">Drag to resize the picture, double-click for the default size</sys:String>
     <sys:String x:Key="CoverAuto">Game artwork (automatic)</sys:String>
     <sys:String x:Key="CoverBuiltIn">Built-in picture</sys:String>
     <sys:String x:Key="CoverFile">Choose a file...</sys:String>

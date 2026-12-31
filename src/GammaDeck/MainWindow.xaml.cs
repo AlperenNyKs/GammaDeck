@@ -132,7 +132,14 @@ public partial class MainWindow : Window
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); RenderPreview(); };
         _updateTimer.Tick += (_, _) => UpdateTick();
         // The curve gives up height first when the window is small; the numbers below it stay readable.
-        PageScroll.SizeChanged += (_, e) => Scope.Height = Math.Clamp(e.NewSize.Height - 92, 80, 190);
+        PageScroll.SizeChanged += (_, e) =>
+        {
+            Scope.Height = Math.Clamp(e.NewSize.Height - 92, 60, 190);
+            bool compact = e.NewSize.Height < 250; // five two-line sliders do not fit any more
+            foreach (var b in _bindings) b.Slider.Compact = compact;
+            _sharpSlider.Compact = compact;
+        };
+        SetPictureShare(_config.PictureShare);
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) { SchedulePreview(); _ = LoadCoversAsync(); }
@@ -933,13 +940,35 @@ public partial class MainWindow : Window
         _comparing = comparing;
         ComparePage.Visibility = comparing ? Visibility.Visible : Visibility.Collapsed;
         Hero.Visibility = PeekButton.Visibility = CoverButton.Visibility = comparing ? Visibility.Collapsed : Visibility.Visible;
-        HeroRow.Height = new GridLength(comparing ? 0.85 : 0.46, GridUnitType.Star);
+        SetPictureShare(comparing ? Math.Max(0.46, _config.PictureShare) : _config.PictureShare);
         CompareButton.SetResourceReference(ContentProperty, comparing ? "CompareDone" : "StageCompare");
         if (comparing) return;
         // Full-frame bitmaps (8-15 MB) are only worth keeping while they are on screen.
         _previewSource = null;
         _adjustedBmp = null;
         OriginalImage.Source = AdjustedImage.Source = null;
+    }
+
+    private void SetPictureShare(double share)
+    {
+        share = Math.Clamp(share, 0.1, 0.8); // the rows' minimum heights do the fine limiting
+        HeroRow.Height = new GridLength(share, GridUnitType.Star);
+        EditorRow.Height = new GridLength(1 - share, GridUnitType.Star);
+    }
+
+    private void PictureEdge_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (_comparing) return; // before / after has its own height
+        _config.PictureShare = HeroRow.ActualHeight / (HeroRow.ActualHeight + EditorRow.ActualHeight);
+        _config.Save();
+    }
+
+    private void PictureEdge_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        _config.PictureShare = AppConfig.DefaultPictureShare;
+        _config.Save();
+        SetPictureShare(_config.PictureShare);
+        e.Handled = true;
     }
 
     private void Compare_Click(object sender, RoutedEventArgs e) => SetComparing(!_comparing);
@@ -1281,8 +1310,9 @@ public partial class MainWindow : Window
             string? path = await CoverArt.FindAsync(open, _config.OnlineCovers);
             // Decode for the screen the window is on: 1920 wide is plenty for 1080p, 4K gets the full 3840.
             int width = (int)(SystemParameters.PrimaryScreenWidth * VisualTreeHelper.GetDpi(this).DpiScaleX);
-            var image = path != null ? await CoverArt.LoadWideAsync(path, width) : null;
+            var (image, focus) = path != null ? await CoverArt.LoadWideAsync(path, width, open.CoverFocus) : (null, 0.5);
             if (request != _coverRequest || _closed) return;
+            Hero.FocusX = focus;
             Hero.Source = image;
         }
         else Hero.Source = null;

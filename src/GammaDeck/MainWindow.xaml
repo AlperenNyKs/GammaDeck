@@ -99,8 +99,8 @@
                         <Border x:Name="Studio" Background="{StaticResource Panel}" CornerRadius="18">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition x:Name="HeroRow" Height="0.46*" MinHeight="150" />
-                                    <RowDefinition Height="*" />
+                                    <RowDefinition x:Name="HeroRow" Height="0.32*" MinHeight="130" />
+                                    <RowDefinition x:Name="EditorRow" Height="0.68*" MinHeight="362" />
                                 </Grid.RowDefinitions>
 
                                 <local:CoverView x:Name="Hero" TopOnly="True" />
@@ -160,6 +160,10 @@
                                     <Button x:Name="CompareButton" Style="{StaticResource Overlay}" Margin="8,0,0,0" Content="{DynamicResource StageCompare}"
                                             ToolTip="{DynamicResource StageCompareTip}" Click="Compare_Click" />
                                 </StackPanel>
+
+                                <!-- Lower edge of the picture: drag to give it more or less room -->
+                                <GridSplitter Style="{StaticResource PictureEdge}" ToolTip="{DynamicResource PictureEdgeTip}"
+                                              DragCompleted="PictureEdge_DragCompleted" MouseDoubleClick="PictureEdge_MouseDoubleClick" />
 
                                 <DockPanel Grid.Row="1" Margin="22,14,22,14">
                                     <!-- Profile: name and saving -->
