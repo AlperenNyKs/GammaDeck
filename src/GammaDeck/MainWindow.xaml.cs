@@ -39,7 +39,7 @@ public partial class MainWindow : Window
     private readonly QuickPanel _quick;
 
     private sealed record AppliedEntry(ColorSettings Settings, ushort[] Ramp);
-    private sealed record ProfileCardRef(Profile Profile, Border CardBorder, Border AccentBar, Ellipse ActiveDot, LutView Glyph);
+    private sealed record StripRef(Profile Profile, FrameworkElement Root, CoverView Cover, Ellipse ActiveDot, LutView Glyph);
     private sealed record SectionDotRef(Ellipse Dot, Func<bool> IsModified);
 
     /// <summary>Settings currently applied per display (device name). Re-applied by the timer.</summary>
@@ -80,7 +80,7 @@ public partial class MainWindow : Window
     // Adjustment controls & card refs.
     private sealed record SliderBinding(ParamSlider Slider, Func<ColorSettings, double> Get, Action<ColorSettings, double> Set);
     private readonly List<SliderBinding> _bindings = new();
-    private readonly List<ProfileCardRef> _profileCards = new();
+    private readonly List<StripRef> _strips = new();
     private readonly List<SectionDotRef> _sectionDots = new();
     private ParamSlider _sharpSlider = null!;
     private TextBlock _sharpNote = null!;
@@ -93,6 +93,14 @@ public partial class MainWindow : Window
     private WriteableBitmap? _adjustedBmp;
     private bool _comparing;
     private bool _liveBeforeCompare;
+    private bool _peeking;
+
+    // Profile strips.
+    private readonly List<(RadioButton Tab, FrameworkElement Page)> _tabs = new();
+    private readonly Dictionary<(string Path, double Focus), BitmapSource> _slices = new();
+    private int _coverRequest;
+    private Profile? _dragged;
+    private bool _orderChanged;
     private double _splitRatio = 0.5;
     private bool _draggingSplit;
 
@@ -123,7 +131,17 @@ public partial class MainWindow : Window
         _autoTimer.Tick += (_, _) => CheckForegroundApp();
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); RenderPreview(); };
         _updateTimer.Tick += (_, _) => UpdateTick();
-        IsVisibleChanged += (_, _) => { if (IsVisible) SchedulePreview(); };
+        // The curve gives up height first when the window is small; the numbers below it stay readable.
+        PageScroll.SizeChanged += (_, e) => Scope.Height = Math.Clamp(e.NewSize.Height - 92, 80, 190);
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) { SchedulePreview(); _ = LoadCoversAsync(); }
+            else
+            {
+                Hero.Source = null; // the wide picture is only worth its memory while it is on screen
+                ReturnMemory();
+            }
+        };
         _sharpTimer.Tick += (_, _) => { _sharpTimer.Stop(); PushSharpness(); };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _config.Save(); };
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -134,6 +152,7 @@ public partial class MainWindow : Window
         BuildChannelsPanel();
         BuildCurvesPage();
         BuildPresetBar();
+        BuildTabs();
 
         FillMonitors(0);
         ReapplyCheck.IsChecked = _config.Reapply;
@@ -141,6 +160,7 @@ public partial class MainWindow : Window
         StartupProfileCheck.IsChecked = _config.ApplyOnStartup;
         HotkeyToggleCheck.IsChecked = _config.HotkeyToggle;
         AutoUpdateCheck.IsChecked = _config.AutoUpdate;
+        OnlineCoversCheck.IsChecked = _config.OnlineCovers;
         AutoStart.RefreshPath();
         StartupCheck.IsChecked = AutoStart.IsEnabled();
         ResetHotkeyBox.Text = _config.ResetHotkey;
@@ -283,7 +303,7 @@ public partial class MainWindow : Window
 
     private void Reapply(bool force = false)
     {
-        if (_applied.Count == 0 || !_live) return;
+        if (_applied.Count == 0 || !_live || (_peeking && !force)) return;
 
         string? activeProc = null;
         bool procResolved = false;
@@ -399,7 +419,8 @@ public partial class MainWindow : Window
         _activeProfileName = profile.Name;
 
         int idx = _config.Profiles.IndexOf(profile);
-        if (idx >= 0) _selectedProfileIndex = idx;
+        bool opened = idx >= 0 && idx != _selectedProfileIndex;
+        if (opened) _selectedProfileIndex = idx;
         _profileDirty = false;
 
         if (manual && _config.LastProfile != profile.Name)
@@ -411,6 +432,7 @@ public partial class MainWindow : Window
         _suppress = true;
         MonitorBox.SelectedItem = MonitorBox.Items.Cast<MonitorInfo>().First(m => m.DeviceName == monitor);
         _suppress = false;
+        if (opened) BuildProfileCards();
         ShowSelectedProfile();
         LoadSliders();
 
@@ -491,20 +513,43 @@ public partial class MainWindow : Window
         return s;
     }
 
-    private Expander Section(string headerKey, string icon, Action reset, Func<bool> isModified, params UIElement[] children)
+    /// <summary>A group of controls with a reset button and, unless the tab already names it, a title.</summary>
+    private StackPanel Section(string? headerKey, Action reset, Func<bool> isModified, params UIElement[] children)
     {
-        var title = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        title.SetResourceReference(TextBlock.TextProperty, headerKey);
-        var glyph = new TextBlock
+        var resetButton = new Button
         {
-            Text = icon,
-            FontFamily = new FontFamily("Segoe MDL2 Assets"),
-            FontSize = 12,
-            Foreground = (Brush)FindResource("Accent"),
-            Margin = new Thickness(0, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)FindResource("Ghost"),
+            FontSize = 11.5,
+            Padding = new Thickness(8, 3, 8, 3),
+            MinWidth = 0,
+            HorizontalAlignment = HorizontalAlignment.Right,
         };
-        var modDot = new Ellipse
+        resetButton.SetResourceReference(ContentProperty, "ResetSection");
+        resetButton.Click += (_, _) =>
+        {
+            reset();
+            LoadSliders();
+            OnEdited();
+        };
+
+        var body = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
+        if (headerKey != null)
+        {
+            var title = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            title.SetResourceReference(TextBlock.TextProperty, headerKey);
+            var dot = ModifiedDot(isModified);
+            DockPanel.SetDock(resetButton, Dock.Right);
+            var left = new StackPanel { Orientation = Orientation.Horizontal, Children = { title, dot } };
+            body.Children.Add(new DockPanel { Children = { resetButton, left } });
+        }
+        foreach (var c in children) body.Children.Add(c);
+        if (headerKey == null) body.Children.Add(resetButton);
+        return body;
+    }
+
+    private Ellipse ModifiedDot(Func<bool> isModified)
+    {
+        var dot = new Ellipse
         {
             Width = 6,
             Height = 6,
@@ -513,39 +558,48 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
-        _sectionDots.Add(new SectionDotRef(modDot, isModified));
+        _sectionDots.Add(new SectionDotRef(dot, isModified));
+        return dot;
+    }
 
-        var resetButton = new Button
+    private void BuildTabs()
+    {
+        var d = new ColorSettings();
+        bool CurvesModified() => Enumerable.Range(0, 4).Any(i =>
+            _current.Curves[i].Count != 2 || _current.Curves[i][0].Y != 0 || _current.Curves[i][1].Y != 1);
+        var tabs = new (string Key, FrameworkElement Page, Func<bool> Modified)[]
         {
-            Style = (Style)FindResource("Ghost"),
-            Content = "\uE777",
-            FontFamily = new FontFamily("Segoe MDL2 Assets"),
-            FontSize = 11,
-            Padding = new Thickness(6, 3, 6, 3),
-            MinWidth = 0,
+            ("SectionLight", LightPanel, () => _current.Gamma != d.Gamma || _current.Shadows != d.Shadows || _current.Highlights != d.Highlights
+                || _current.Brightness != d.Brightness || _current.Contrast != d.Contrast),
+            ("SectionLevels", LevelsPanel, () => _current.Exposure != d.Exposure || _current.BlackPoint != d.BlackPoint
+                || _current.BlackLevel != d.BlackLevel || _current.WhiteLevel != d.WhiteLevel),
+            ("SectionColor", ColorPanel, () => _current.Saturation != d.Saturation || _current.Temperature != d.Temperature
+                || _current.GreenMagenta != d.GreenMagenta || _current.TintStrength != d.TintStrength),
+            ("TabCurves", CurvesPanel, CurvesModified),
+            ("TabChannels", ChannelsPanel, () => Enumerable.Range(0, 3).Any(i => !_current[i].IsNeutral)),
+            ("TabScreen", ScreenPanel, () => _current.Sharpness >= 0 || _current.BlackWhite > 0 || _current.ColorblindStrength > 0),
         };
-        resetButton.SetResourceReference(ToolTipProperty, "ResetSectionTip");
-        resetButton.Click += (_, e) =>
+        foreach (var (key, page, modified) in tabs)
         {
-            e.Handled = true;
-            reset();
-            LoadSliders();
-            OnEdited();
-        };
-
-        var leftHeader = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        leftHeader.Children.Add(glyph);
-        leftHeader.Children.Add(title);
-        leftHeader.Children.Add(modDot);
-
-        var header = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(resetButton, Dock.Right);
-        header.Children.Add(resetButton);
-        header.Children.Add(leftHeader);
-
-        var body = new StackPanel { Margin = new Thickness(2, 2, 2, 0) };
-        foreach (var c in children) body.Children.Add(c);
-        return new Expander { Style = (Style)FindResource("Section"), Header = header, Content = body };
+            var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+            text.SetResourceReference(TextBlock.TextProperty, key);
+            var tab = new RadioButton
+            {
+                Style = (Style)FindResource("Tab"),
+                GroupName = "Tabs",
+                Padding = new Thickness(12, 7, 12, 7),
+                FontSize = 12.5,
+                IsChecked = _tabs.Count == 0,
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { text, ModifiedDot(modified) } },
+            };
+            tab.Checked += (_, _) =>
+            {
+                foreach (var t in _tabs) t.Page.Visibility = t.Tab == tab ? Visibility.Visible : Visibility.Collapsed;
+                PageScroll.ScrollToTop();
+            };
+            _tabs.Add((tab, page));
+            TabBar.Children.Add(tab);
+        }
     }
 
     private TextBlock Note(string key)
@@ -575,7 +629,7 @@ public partial class MainWindow : Window
     private void BuildAdjustPanel()
     {
         var d = new ColorSettings();
-        var light = Section("SectionLight", "\uE706", () =>
+        var light = Section(null, () =>
             {
                 _current.Gamma = d.Gamma; _current.Shadows = d.Shadows; _current.Highlights = d.Highlights;
                 _current.Brightness = d.Brightness; _current.Contrast = d.Contrast;
@@ -588,7 +642,7 @@ public partial class MainWindow : Window
             Bind("Brightness", -100, 100, 0, 1, ParamSlider.Signed, s => s.Brightness, (s, v) => s.Brightness = v),
             Bind("Contrast", -100, 100, 0, 1, ParamSlider.Signed, s => s.Contrast, (s, v) => s.Contrast = v));
 
-        var levels = Section("SectionLevels", "\uE9E9", () =>
+        var levels = Section(null, () =>
             {
                 _current.Exposure = d.Exposure; _current.BlackPoint = d.BlackPoint;
                 _current.BlackLevel = d.BlackLevel; _current.WhiteLevel = d.WhiteLevel;
@@ -610,7 +664,7 @@ public partial class MainWindow : Window
             return (i / 6.0, Rgb(r, g, b));
         }).ToArray();
 
-        var color = Section("SectionColor", "\uE790", () =>
+        var color = Section(null, () =>
             {
                 _current.Saturation = d.Saturation; _current.Temperature = d.Temperature; _current.GreenMagenta = d.GreenMagenta;
                 _current.TintHue = d.TintHue; _current.TintStrength = d.TintStrength;
@@ -633,7 +687,7 @@ public partial class MainWindow : Window
             OnEdited();
         };
         _sharpNote = Note("SharpNote");
-        var sharpen = Section("SectionSharpen", "\uE7B3", () =>
+        var sharpen = Section("SectionSharpen", () =>
             {
                 _current.Sharpness = -1;
                 _ = Ddc.RestoreAsync(Targets(SelectedMonitor)).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = RefreshSharpnessAsync()));
@@ -641,7 +695,7 @@ public partial class MainWindow : Window
             () => _current.Sharpness >= 0,
             _sharpSlider, _sharpNote);
 
-        var bw = Section("SectionBlackWhite", "\uE793", () => _current.BlackWhite = 0,
+        var bw = Section("SectionBlackWhite", () => _current.BlackWhite = 0,
             () => _current.BlackWhite > 0,
             Bind("Strength", 0, 100, 0, 1, ParamSlider.Percent, s => s.BlackWhite, (s, v) => s.BlackWhite = v));
 
@@ -663,7 +717,7 @@ public partial class MainWindow : Window
         typeLabel.SetResourceReference(TextBlock.TextProperty, "ColorblindType");
         typeRow.Children.Add(typeLabel);
         typeRow.Children.Add(_colorblindBox);
-        var colorblind = Section("SectionColorblind", "\uE7B3", () =>
+        var colorblind = Section("SectionColorblind", () =>
             {
                 _current.ColorblindStrength = 0;
                 _current.ColorblindType = ColorblindType.Deuteranopia;
@@ -672,11 +726,10 @@ public partial class MainWindow : Window
             typeRow,
             Bind("Strength", 0, 100, 0, 1, ParamSlider.Percent, s => s.ColorblindStrength, (s, v) => s.ColorblindStrength = v));
 
-        foreach (var e in new[] { light, levels, color, sharpen, bw, colorblind }) AdjustPanel.Children.Add(e);
-        levels.IsExpanded = false;
-        sharpen.IsExpanded = false;
-        bw.IsExpanded = false;
-        colorblind.IsExpanded = false;
+        LightPanel.Children.Add(light);
+        LevelsPanel.Children.Add(levels);
+        ColorPanel.Children.Add(color);
+        foreach (var s in new[] { sharpen, bw, colorblind }) ScreenPanel.Children.Add(s);
     }
 
     private void BuildChannelsPanel()
@@ -685,7 +738,7 @@ public partial class MainWindow : Window
         for (int c = 0; c < 3; c++)
         {
             int ch = c;
-            ChannelsPanel.Children.Add(Section(keys[c], "\uE91F", () =>
+            ChannelsPanel.Children.Add(Section(keys[c], () =>
                 {
                     _current[ch].Gamma = 1.0;
                     _current[ch].Brightness = 0;
@@ -701,7 +754,7 @@ public partial class MainWindow : Window
 
     private static readonly Brush[] CurveBrushes =
     {
-        new SolidColorBrush(Color.FromRgb(0xE8, 0x92, 0x2E)),
+        new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xFA)),
         new SolidColorBrush(Color.FromRgb(0xE8, 0x6A, 0x5E)),
         new SolidColorBrush(Color.FromRgb(0x6C, 0xC4, 0x7E)),
         new SolidColorBrush(Color.FromRgb(0x6A, 0x9C, 0xF0)),
@@ -764,15 +817,6 @@ public partial class MainWindow : Window
             };
             PresetBar.Children.Add(chip);
         }
-    }
-
-    private void Tab_Checked(object sender, RoutedEventArgs e)
-    {
-        if (AdjustPage == null) return;
-        AdjustPage.Visibility = sender == TabAdjust ? Visibility.Visible : Visibility.Collapsed;
-        CurvesPage.Visibility = sender == TabCurves ? Visibility.Visible : Visibility.Collapsed;
-        ChannelsPage.Visibility = sender == TabChannels ? Visibility.Visible : Visibility.Collapsed;
-        OptionsPage.Visibility = sender == TabOptions ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateSectionDots()
@@ -852,10 +896,9 @@ public partial class MainWindow : Window
         if (!IsVisible) return; // rendered when the window is shown again
         if (_comparing)
         {
-            if (_previewSource == null) LoadPreviewSource();
-            else _previewSource.RenderInto(_adjustedBmp!, _current, _overlay);
+            if (_previewSource == null) { LoadPreviewSource(); return; } // comes back here with the image loaded
+            _previewSource.RenderInto(_adjustedBmp!, _current, _overlay);
             UpdateSplit();
-            return;
         }
 
         var ramp = _current.BuildRamp(_overlay);
@@ -888,10 +931,10 @@ public partial class MainWindow : Window
     private void ShowStage(bool comparing)
     {
         _comparing = comparing;
-        if (comparing) StageCompare.IsChecked = true;
-        else StageScope.IsChecked = true;
-        CompareTools.Visibility = ComparePage.Visibility = comparing ? Visibility.Visible : Visibility.Collapsed;
-        ScopePage.Visibility = comparing ? Visibility.Collapsed : Visibility.Visible;
+        ComparePage.Visibility = comparing ? Visibility.Visible : Visibility.Collapsed;
+        Hero.Visibility = PeekButton.Visibility = CoverButton.Visibility = comparing ? Visibility.Collapsed : Visibility.Visible;
+        HeroRow.Height = new GridLength(comparing ? 0.85 : 0.46, GridUnitType.Star);
+        CompareButton.SetResourceReference(ContentProperty, comparing ? "CompareDone" : "StageCompare");
         if (comparing) return;
         // Full-frame bitmaps (8-15 MB) are only worth keeping while they are on screen.
         _previewSource = null;
@@ -899,9 +942,28 @@ public partial class MainWindow : Window
         OriginalImage.Source = AdjustedImage.Source = null;
     }
 
-    private void StageScope_Click(object sender, RoutedEventArgs e) => SetComparing(false);
+    private void Compare_Click(object sender, RoutedEventArgs e) => SetComparing(!_comparing);
 
-    private void StageCompare_Click(object sender, RoutedEventArgs e) => SetComparing(true);
+    /// <summary>Shows the untouched screen while the button is held.</summary>
+    private void SetPeeking(bool on)
+    {
+        if (on == _peeking || (on && !_live)) return;
+        _peeking = on;
+        if (on)
+        {
+            _gamma.RestoreOriginal();
+            ColorEffect.Reset();
+        }
+        else if (_live)
+        {
+            Reapply(force: true);
+            ApplyEffect();
+        }
+    }
+
+    private void Peek_Down(object sender, MouseButtonEventArgs e) => SetPeeking(true);
+    private void Peek_Up(object sender, MouseButtonEventArgs e) => SetPeeking(false);
+    private void Peek_Lost(object sender, MouseEventArgs e) => SetPeeking(false);
 
     private Rect ImageRect()
     {
@@ -1031,151 +1093,267 @@ public partial class MainWindow : Window
         ShowSelectedProfile();
     }
 
+    /// <summary>One strip per profile. The selected one is replaced by the editor, which moves between the strips.</summary>
     private void BuildProfileCards()
     {
-        ProfileListPanel.Children.Clear();
-        _profileCards.Clear();
-        NoProfilesText.Visibility = _config.Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
+        StripHost.Children.Clear();
+        _strips.Clear();
         for (int i = 0; i < _config.Profiles.Count; i++)
         {
-            int index = i;
-            var p = _config.Profiles[i];
-
-            var accentBar = new Border
-            {
-                Width = 3,
-                CornerRadius = new CornerRadius(2),
-                Margin = new Thickness(0, 2, 8, 2),
-                Background = Brushes.Transparent,
-            };
-
-            var glyph = LutView.Glyph(p.Settings);
-            glyph.Margin = new Thickness(0, 0, 10, 0);
-
-            var activeDot = new Ellipse
-            {
-                Width = 7,
-                Height = 7,
-                Fill = (Brush)FindResource("Success"),
-                Margin = new Thickness(6, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Visibility = Visibility.Collapsed,
-            };
-
-            var nameBlock = new TextBlock
-            {
-                Text = p.Name,
-                FontWeight = FontWeights.SemiBold,
-                FontSize = 12,
-                Foreground = (Brush)FindResource("Text"),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-
-            var topRow = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(activeDot, Dock.Right);
-            topRow.Children.Add(activeDot);
-            topRow.Children.Add(nameBlock);
-
-            var badges = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-            if (!string.IsNullOrWhiteSpace(p.Hotkey))
-                badges.Children.Add(MakeMetaBadge(p.Hotkey, isMonospace: true));
-            if (!string.IsNullOrWhiteSpace(p.ProcessName))
-            {
-                string proc = p.ProcessName.Split(',')[0].Trim();
-                badges.Children.Add(MakeMetaBadge(proc, isMonospace: false));
-            }
-            if (!string.IsNullOrWhiteSpace(p.Monitor) || !string.IsNullOrWhiteSpace(p.MonitorId))
-            {
-                // Show where the profile applies now; "#?" = its monitor is not connected.
-                string device = MonitorInfo.Resolve(p.MonitorId, p.Monitor, _gamma.Monitors);
-                badges.Children.Add(MakeMetaBadge(device.Length > 0 ? device.Replace(@"\\.\DISPLAY", "#") : "#?", isMonospace: true));
-            }
-
-            var textCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            textCol.Children.Add(topRow);
-            if (badges.Children.Count > 0) textCol.Children.Add(badges);
-
-            var row = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(accentBar, Dock.Left);
-            row.Children.Add(accentBar);
-            DockPanel.SetDock(glyph, Dock.Left);
-            row.Children.Add(glyph);
-            row.Children.Add(textCol);
-
-            var cardBorder = new Border
-            {
-                Background = (Brush)FindResource("Card"),
-                BorderBrush = (Brush)FindResource("Line"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(7, 7, 9, 7),
-                Child = row,
-            };
-
-            var btn = new Button
-            {
-                Margin = new Thickness(0, 0, 0, 7),
-                Padding = new Thickness(0),
-                Cursor = Cursors.Hand,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Content = cardBorder,
-                Template = CreateBareButtonTemplate(),
-            };
-            btn.MouseEnter += (_, _) => UpdateProfileCardStates(hoverIndex: index);
-            btn.MouseLeave += (_, _) => UpdateProfileCardStates();
-            btn.Click += (_, _) => ApplyProfile(p);
-
-            ProfileListPanel.Children.Add(btn);
-            _profileCards.Add(new ProfileCardRef(p, cardBorder, accentBar, activeDot, glyph));
+            var element = i == _selectedProfileIndex ? Studio : BuildStrip(_config.Profiles[i]);
+            StripPanel.SetOrder(element, i);
+            StripHost.Children.Add(element);
         }
+        if (SelectedProfile == null)
+        {
+            StripPanel.SetOrder(Studio, _config.Profiles.Count);
+            StripHost.Children.Add(Studio);
+        }
+        StripHost.Open = Studio;
+        StudioReorder.Child = SelectedProfile is { } open && _config.Profiles.Count > 1 ? BuildReorder(open) : null;
+
+        var add = new Button { Style = (Style)FindResource("AddStrip"), Width = 58, FontSize = 12 };
+        add.SetResourceReference(ContentProperty, "New");
+        add.Click += NewProfile_Click;
+        StripPanel.SetOrder(add, _config.Profiles.Count + 1);
+        StripHost.Children.Add(add);
 
         UpdateProfileCardStates();
+        _ = LoadCoversAsync();
+        Dispatcher.BeginInvoke(Studio.BringIntoView, DispatcherPriority.Loaded); // with many profiles the row scrolls
     }
 
-    private static ControlTemplate CreateBareButtonTemplate()
+    private FrameworkElement BuildStrip(Profile p)
     {
-        var template = new ControlTemplate(typeof(Button));
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        template.VisualTree = presenter;
-        return template;
+        var cover = new CoverView { Shade = true };
+        var glyph = LutView.Glyph(p.Settings);
+        glyph.HorizontalAlignment = HorizontalAlignment.Left;
+        var dot = new Ellipse
+        {
+            Width = 8,
+            Height = 8,
+            Fill = (Brush)FindResource("Success"),
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var content = new StackPanel
+        {
+            Children =
+            {
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { glyph, dot } },
+                new TextBlock { Text = p.Name, FontSize = 17, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, MaxHeight = 70,
+                                TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) },
+                new TextBlock { Text = p.Hotkey, FontSize = 12, Foreground = (Brush)FindResource("Dim"), Margin = new Thickness(0, 5, 0, 0) },
+            },
+        };
+        var button = new Button { Style = (Style)FindResource("Strip"), Content = content };
+        System.Windows.Automation.AutomationProperties.SetName(button, p.Name);
+        button.Click += (_, _) => ApplyProfile(p);
+
+        var root = new Grid { Width = 136, Children = { cover, button } };
+        if (_config.Profiles.Count > 1)
+        {
+            var reorder = BuildReorder(p);
+            reorder.HorizontalAlignment = HorizontalAlignment.Left;
+            reorder.VerticalAlignment = VerticalAlignment.Top;
+            reorder.Margin = new Thickness(12);
+            root.Children.Add(reorder);
+        }
+        _strips.Add(new StripRef(p, root, cover, dot, glyph));
+        return root;
     }
 
-    private Border MakeMetaBadge(string text, bool isMonospace) => new()
-    {
-        Background = (Brush)FindResource("Field"),
-        BorderBrush = (Brush)FindResource("Line"),
-        BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(4),
-        Padding = new Thickness(5, 1, 5, 1),
-        Margin = new Thickness(0, 0, 4, 2),
-        Child = new TextBlock
-        {
-            Text = text,
-            FontSize = 10,
-            FontFamily = isMonospace ? new FontFamily("Consolas") : new FontFamily("Segoe UI"),
-            Foreground = (Brush)FindResource("Dim"),
-            MaxWidth = 110,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        },
-    };
+    // ---- Order: drag the grip, or use the arrows next to it ----
 
-    private void UpdateProfileCardStates(int hoverIndex = -1)
+    private Border BuildReorder(Profile p)
     {
-        for (int i = 0; i < _profileCards.Count; i++)
+        Button Arrow(string icon, int step, string tip)
         {
-            var c = _profileCards[i];
-            bool isActive = !string.IsNullOrEmpty(_activeProfileName) && _activeProfileName == c.Profile.Name;
-            bool isSelected = i == _selectedProfileIndex;
-            bool isHovered = i == hoverIndex;
+            var b = new Button
+            {
+                Style = (Style)FindResource("Ghost"),
+                Content = icon,
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 10,
+                MinWidth = 0,
+                Width = 28,
+                Height = 32,
+                Padding = new Thickness(0),
+                Foreground = (Brush)FindResource("Text"),
+            };
+            b.SetResourceReference(ToolTipProperty, tip);
+            b.Click += (_, _) => { if (MoveProfile(p, step)) SaveOrder(); };
+            return b;
+        }
 
-            c.CardBorder.Background = (Brush)FindResource(isActive ? "AccentSoft" : isHovered ? "FieldHover" : isSelected ? "Field" : "Card");
-            c.CardBorder.BorderBrush = (Brush)FindResource(isActive ? "AccentBorder" : (isSelected || isHovered) ? "LineHover" : "Line");
-            c.AccentBar.Background = (Brush)FindResource(isActive ? "Accent" : isSelected ? "LineHover" : "Bg");
-            if (!isActive && !isSelected) c.AccentBar.Background = Brushes.Transparent;
-            c.Glyph.Highlighted = isActive;
-            c.ActiveDot.Visibility = isActive && _live ? Visibility.Visible : Visibility.Collapsed;
+        var grip = new Border
+        {
+            Background = Brushes.Transparent,
+            Width = 24,
+            Cursor = Cursors.SizeWE,
+            Child = new TextBlock
+            {
+                Text = "\uE784",
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 13,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        grip.SetResourceReference(ToolTipProperty, "ReorderTip");
+        grip.MouseLeftButtonDown += (_, e) => { _dragged = p; grip.CaptureMouse(); e.Handled = true; };
+        grip.MouseMove += (_, e) => { if (_dragged == p) DragTo(p, e.GetPosition(StripHost).X); };
+        grip.MouseLeftButtonUp += (_, _) => grip.ReleaseMouseCapture();
+        grip.LostMouseCapture += (_, _) =>
+        {
+            _dragged = null;
+            if (_orderChanged) SaveOrder();
+        };
+
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x09, 0x0C, 0x11)),
+            CornerRadius = new CornerRadius(10),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { Arrow("\uE76B", -1, "MoveLeft"), grip, Arrow("\uE76C", 1, "MoveRight") } },
+        };
+    }
+
+    private FrameworkElement ElementOf(Profile p) => _strips.FirstOrDefault(s => s.Profile == p)?.Root ?? Studio;
+
+    /// <summary>Swaps with a neighbor once the mouse passes the neighbor's middle.</summary>
+    private void DragTo(Profile p, double x)
+    {
+        int i = _config.Profiles.IndexOf(p);
+        foreach (int step in new[] { -1, 1 })
+        {
+            int j = i + step;
+            if (j < 0 || j >= _config.Profiles.Count) continue;
+            var other = ElementOf(_config.Profiles[j]);
+            double middle = other.TranslatePoint(new Point(other.ActualWidth / 2, 0), StripHost).X;
+            if (step < 0 ? x >= middle : x <= middle) continue;
+            MoveProfile(p, step);
+            StripHost.UpdateLayout();
+            return;
+        }
+    }
+
+    private bool MoveProfile(Profile p, int step)
+    {
+        var list = _config.Profiles;
+        int from = list.IndexOf(p), to = from + step;
+        if (from < 0 || to < 0 || to >= list.Count) return false;
+        var selected = SelectedProfile;
+        list.RemoveAt(from);
+        list.Insert(to, p);
+        if (selected != null) _selectedProfileIndex = list.IndexOf(selected);
+        for (int i = 0; i < list.Count; i++) StripPanel.SetOrder(ElementOf(list[i]), i);
+        return _orderChanged = true;
+    }
+
+    private void SaveOrder()
+    {
+        _orderChanged = false;
+        _config.Save();
+        _quick.Refresh();
+        SetStatus(Loc.T("StatusOrderSaved"));
+    }
+
+    // ---- Pictures ----
+
+    internal async Task<BitmapSource?> SliceAsync(Profile p)
+    {
+        string? path = await CoverArt.FindAsync(p, _config.OnlineCovers);
+        if (path == null) return null;
+        var key = (path, p.CoverFocus);
+        if (_slices.TryGetValue(key, out var slice)) return slice;
+        var loaded = await CoverArt.LoadSliceAsync(path, p.CoverFocus);
+        if (loaded != null) _slices[key] = loaded;
+        return loaded;
+    }
+
+    private async Task LoadCoversAsync()
+    {
+        int request = ++_coverRequest;
+        if (!IsVisible) return; // called again when the window is shown
+
+        if (SelectedProfile is { } open)
+        {
+            string? path = await CoverArt.FindAsync(open, _config.OnlineCovers);
+            // Decode for the screen the window is on: 1920 wide is plenty for 1080p, 4K gets the full 3840.
+            int width = (int)(SystemParameters.PrimaryScreenWidth * VisualTreeHelper.GetDpi(this).DpiScaleX);
+            var image = path != null ? await CoverArt.LoadWideAsync(path, width) : null;
+            if (request != _coverRequest || _closed) return;
+            Hero.Source = image;
+        }
+        else Hero.Source = null;
+
+        foreach (var s in _strips.ToList())
+        {
+            var image = await SliceAsync(s.Profile);
+            if (request != _coverRequest || _closed) return;
+            s.Cover.Source = image;
+        }
+        ReturnMemory();
+    }
+
+    /// <summary>
+    /// Decoding 3840-wide pictures leaves tens of megabytes of garbage. This app allocates so little afterwards
+    /// that no collection would come by itself, so ask for one, off the UI thread.
+    /// </summary>
+    private static void ReturnMemory() => Task.Run(() =>
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers(); // frees the decoders' native buffers
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+    });
+
+    private void Cover_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedProfile is not { } p) return;
+        var menu = new ContextMenu { PlacementTarget = CoverButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        MenuItem Item(string key, bool isChecked, Action action)
+        {
+            var item = new MenuItem { Header = Loc.T(key), IsChecked = isChecked };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+            return item;
+        }
+        Item("CoverAuto", p.Cover.Length == 0, () => SetCover(p, ""));
+        Item("CoverBuiltIn", p.Cover == CoverArt.BuiltIn, () => SetCover(p, CoverArt.BuiltIn));
+        Item("CoverFile", p.Cover.Length > 0 && p.Cover != CoverArt.BuiltIn, () =>
+        {
+            var dlg = new OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.webp", CheckFileExists = true };
+            if (dlg.ShowDialog(this) == true) SetCover(p, dlg.FileName);
+        });
+        menu.Items.Add(new Separator());
+        Item("CoverFocusAuto", p.CoverFocus < 0, () => SetCoverFocus(p, -1));
+        Item("CoverFocusLeft", false, () => SetCoverFocus(p, Math.Max(0, (p.CoverFocus < 0 ? 0.5 : p.CoverFocus) - 0.05))).StaysOpenOnClick = true;
+        Item("CoverFocusRight", false, () => SetCoverFocus(p, Math.Min(1, (p.CoverFocus < 0 ? 0.5 : p.CoverFocus) + 0.05))).StaysOpenOnClick = true;
+        menu.IsOpen = true;
+    }
+
+    private void SetCover(Profile p, string cover)
+    {
+        p.Cover = cover;
+        p.CoverFocus = -1;
+        _config.Save();
+        _ = LoadCoversAsync();
+    }
+
+    private void SetCoverFocus(Profile p, double focus)
+    {
+        p.CoverFocus = focus;
+        _config.Save();
+        _ = LoadCoversAsync();
+    }
+
+    private void UpdateProfileCardStates()
+    {
+        foreach (var s in _strips)
+        {
+            bool isActive = _activeProfileName.Length > 0 && _activeProfileName == s.Profile.Name;
+            s.Glyph.Highlighted = isActive;
+            s.ActiveDot.Visibility = isActive && _live ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
@@ -1192,8 +1370,9 @@ public partial class MainWindow : Window
         ProfileHotkeyBox.IsEnabled = has;
         ProcessBox.IsEnabled = has;
         PickAppBtn.IsEnabled = has;
-        SaveProfileBtn.IsEnabled = has;
+        DuplicateProfileBtn.IsEnabled = has;
         DeleteProfileBtn.IsEnabled = has;
+        CoverButton.IsEnabled = has;
         _suppress = old;
         UpdateDirtyState();
         UpdateProfileCardStates();
@@ -1202,9 +1381,7 @@ public partial class MainWindow : Window
     private void UpdateDirtyState()
     {
         bool show = SelectedProfile != null && _profileDirty;
-        UnsavedBadge.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        RevertProfileBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        SaveProfileBtn.Style = (Style)FindResource(show ? "PrimaryButton" : typeof(Button));
+        RevertProfileBtn.Visibility = SaveProfileBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ProfileField_Changed(object sender, TextChangedEventArgs e)
@@ -1294,6 +1471,8 @@ public partial class MainWindow : Window
             MonitorId = src?.MonitorId ?? SelectedMonitorId,
             ProcessName = src?.ProcessName ?? "",
             Settings = (src?.Settings ?? _current).Clone(),
+            Cover = src?.Cover ?? "",
+            CoverFocus = src?.CoverFocus ?? -1,
         };
         _config.Profiles.Add(copy);
         _profileDirty = false;
@@ -1412,7 +1591,6 @@ public partial class MainWindow : Window
         if (sender == ResetHotkeyBox) _config.ResetHotkey = text;
         else if (SelectedProfile != null) SelectedProfile.Hotkey = text;
         _config.Save();
-        BuildProfileCards();
         RegisterHotkeys();
         _quick.Refresh();
     }
@@ -1473,6 +1651,33 @@ public partial class MainWindow : Window
     {
         _config.HotkeyToggle = HotkeyToggleCheck.IsChecked == true;
         _config.Save();
+    }
+
+    private void OnlineCoversCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _config.OnlineCovers = OnlineCoversCheck.IsChecked == true;
+        _config.Save();
+        _ = LoadCoversAsync();
+    }
+
+    private void Options_Click(object sender, RoutedEventArgs e) => OptionsLayer.Visibility = Visibility.Visible;
+
+    private void OptionsLayer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => OptionsLayer.Visibility = Visibility.Collapsed;
+
+    private void OptionsPanel_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && OptionsLayer.Visibility == Visibility.Visible && Keyboard.FocusedElement is not TextBox)
+        {
+            OptionsLayer.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control && SaveProfileBtn.IsVisible)
+        {
+            SaveProfile_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
     }
 
     private void AutoUpdateCheck_Click(object sender, RoutedEventArgs e)
@@ -1611,6 +1816,14 @@ public partial class MainWindow : Window
         LoadSliders();
         UpdateHeader();
         _ = RefreshSharpnessAsync();
+
+        // Saving also stores the display, so a different one than the profile's counts as a change.
+        if (SelectedProfile is { } p && MonitorInfo.Resolve(p.MonitorId, p.Monitor, _gamma.Monitors) != SelectedMonitor)
+        {
+            _profileDirty = true;
+            UpdateDirtyState();
+            UpdateHeader();
+        }
     }
 
     private void Reset_Click(object sender, RoutedEventArgs e) => ResetSelected();
@@ -1804,10 +2017,8 @@ public partial class MainWindow : Window
     {
         PowerButton.IsChecked = _live;
         LiveDot.Fill = (Brush)FindResource(_live ? "Success" : "Muted");
-        ActiveProfileText.Text = string.IsNullOrEmpty(_activeProfileName) ? Loc.T("ManualSettings")
-            : _profileDirty ? $"{_activeProfileName} · {Loc.T("Edited")}" : _activeProfileName;
         string target = (MonitorBox.SelectedItem as MonitorInfo)?.Label ?? "";
-        ActiveStateText.Text = _live ? target : Loc.T("StateOff");
+        ActiveStateText.Text = Loc.T(_live ? "StateLive" : "StateOff");
         // Dim and eye care are set in the tray panel but change what is on screen, so say so here.
         string overlay = (_overlay.DimPercent > 0 ? $"{Loc.T("ScreenDim")} {_overlay.DimPercent:0}%  ·  " : "")
                        + (_overlay.EyeCare ? $"{Loc.T("EyeCare")}  ·  " : "");
@@ -1926,6 +2137,8 @@ public partial class MainWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e)
     {
         SetComparing(false);
+        SetPeeking(false);
+        OptionsLayer.Visibility = Visibility.Collapsed;
         Hide();
     }
 

@@ -15,7 +15,6 @@
     <sys:String x:Key="Contrast">Kontrast</sys:String>
     <sys:String x:Key="Reset">Sıfırla</sys:String>
 
-    <sys:String x:Key="Profiles">PROFİLLER</sys:String>
     <sys:String x:Key="Apply">Uygula</sys:String>
     <sys:String x:Key="Save">Kaydet</sys:String>
     <sys:String x:Key="New">Yeni</sys:String>
@@ -63,12 +62,10 @@
     <sys:String x:Key="TestPattern">Test deseni</sys:String>
     <sys:String x:Key="Original">Orijinal</sys:String>
     <sys:String x:Key="Adjusted">Ayarlı</sys:String>
-    <sys:String x:Key="TabAdjust">Ayarlar</sys:String>
     <sys:String x:Key="TabCurves">Eğriler</sys:String>
     <sys:String x:Key="TabChannels">Kanallar</sys:String>
     <sys:String x:Key="ResetAll">Hepsini sıfırla</sys:String>
     <sys:String x:Key="ResetParamTip">Sıfırlamak için çift tıklayın</sys:String>
-    <sys:String x:Key="ResetSectionTip">Bu bölümü sıfırla</sys:String>
     <sys:String x:Key="EditingTarget">Düzenlenen: {0}</sys:String>
     <sys:String x:Key="ManualSettings">Manuel</sys:String>
     <sys:String x:Key="StateOn">Açık</sys:String>
@@ -132,12 +129,8 @@
 
     <!-- v1.3 Studio UI -->
     <sys:String x:Key="TabOptions">Seçenekler</sys:String>
-    <sys:String x:Key="EditProfile">PROFİLİ DÜZENLE</sys:String>
     <sys:String x:Key="DuplicateTip">Seçili profili kopyala</sys:String>
     <sys:String x:Key="DeleteTip">Seçili profili sil</sys:String>
-    <sys:String x:Key="NewProfileBtn">+ Yeni</sys:String>
-    <sys:String x:Key="UnsavedBadge">Kaydedilmedi</sys:String>
-    <sys:String x:Key="NoProfiles">Henüz profil yok. Eklemek için + Yeni'ye tıklayın.</sys:String>
     <sys:String x:Key="MaximizeTip">Ekranı Kapla / Küçült</sys:String>
     <sys:String x:Key="OptionsBehavior">DAVRANIŞ</sys:String>
     <sys:String x:Key="OptionsHotkeys">GENEL KISAYOLLAR</sys:String>
@@ -152,23 +145,16 @@
     <sys:String x:Key="QuickOpenTip">Tam stüdyo penceresini aç</sys:String>
 
     <!-- v1.5 -->
-    <sys:String x:Key="Edited">düzenlendi</sys:String>
-    <sys:String x:Key="Revert">Değişiklikleri geri al</sys:String>
     <sys:String x:Key="RevertTip">Profilin kayıtlı haline dön</sys:String>
     <sys:String x:Key="Undo">Geri al</sys:String>
     <sys:String x:Key="StatusEditsDropped">{0} uygulandı, değişiklikler bırakıldı.</sys:String>
     <sys:String x:Key="StatusDeleted">Profil silindi: {0}</sys:String>
     <sys:String x:Key="SectionLevels">Seviyeler</sys:String>
-    <sys:String x:Key="StageScope">Canlı eğri</sys:String>
-    <sys:String x:Key="StageScopeTip">Ayarların her parlaklık seviyesine etkisi</sys:String>
     <sys:String x:Key="StageCompare">Önce / sonra</sys:String>
     <sys:String x:Key="StageCompareTip">Bir görüntü üzerinde karşılaştır. Bu sırada ekran orijinal renklerine döner.</sys:String>
-    <sys:String x:Key="CompareHint">Karşılaştırma sırasında ekran orijinal renklerindedir. "Canlı eğri" ayarlarını geri getirir.</sys:String>
     <sys:String x:Key="ScopeNearBlack">Karanlık bölgeler</sys:String>
     <sys:String x:Key="ScopeMid">Orta tonlar</sys:String>
     <sys:String x:Key="ScopeWhite">Beyaz</sys:String>
-    <sys:String x:Key="ScopeDark">Koyu</sys:String>
-    <sys:String x:Key="ScopeBright">Açık</sys:String>
     <sys:String x:Key="AutoSwitchShort">Otomatik geçiş</sys:String>
     <sys:String x:Key="HotkeyToggle">Aynı kısayola tekrar basınca önceki profile dön</sys:String>
     <sys:String x:Key="AutoUpdate">Güncellemeleri otomatik kur</sys:String>
@@ -185,4 +171,27 @@
     <sys:String x:Key="PickAppHeader">Şu an açık</sys:String>
     <sys:String x:Key="PickAppNone">Açık oyun ya da uygulama bulunamadı</sys:String>
     <sys:String x:Key="PickAppBrowse">Dosyadan seç...</sys:String>
+
+    <!-- v1.7 -->
+    <sys:String x:Key="TabScreen">Ekran</sys:String>
+    <sys:String x:Key="StateLive">Ekranda</sys:String>
+    <sys:String x:Key="MonitorTip">Ayarların uygulandığı ekran</sys:String>
+    <sys:String x:Key="Peek">Basılı tut: orijinal</sys:String>
+    <sys:String x:Key="PeekTip">Düğmeyi basılı tuttuğun sürece ekranını ayarsız haliyle gösterir</sys:String>
+    <sys:String x:Key="ChangeCover">Görsel</sys:String>
+    <sys:String x:Key="CompareDone">Karşılaştırmayı kapat</sys:String>
+    <sys:String x:Key="PresetsLabel">Hazır ayar</sys:String>
+    <sys:String x:Key="ResetSection">Bölümü sıfırla</sys:String>
+    <sys:String x:Key="ReorderTip">Sırayı değiştirmek için sürükle</sys:String>
+    <sys:String x:Key="MoveLeft">Sola al</sys:String>
+    <sys:String x:Key="MoveRight">Sağa al</sys:String>
+    <sys:String x:Key="StatusOrderSaved">Sıra kaydedildi</sys:String>
+    <sys:String x:Key="CoverAuto">Oyun görseli (otomatik)</sys:String>
+    <sys:String x:Key="CoverBuiltIn">Hazır görsel</sys:String>
+    <sys:String x:Key="CoverFile">Dosyadan seç...</sys:String>
+    <sys:String x:Key="CoverFocusAuto">Konum: otomatik</sys:String>
+    <sys:String x:Key="CoverFocusLeft">Biraz sola kaydır</sys:String>
+    <sys:String x:Key="CoverFocusRight">Biraz sağa kaydır</sys:String>
+    <sys:String x:Key="OnlineCovers">Oyun görsellerini Steam’den getir</sys:String>
+    <sys:String x:Key="OnlineCoversTip">Oyun ya da profil adını Steam’in açık aramasına gönderir. Görsel bu bilgisayarda saklanır.</sys:String>
 </ResourceDictionary>

@@ -16,7 +16,7 @@
          hosts the tray icon), so the manifest is the right place. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <!-- The release workflow publishes this version when it reaches main and has no release yet. -->
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <SatelliteResourceLanguages>en;tr</SatelliteResourceLanguages>
     <!-- One small tray app: a background GC thread and heap only cost memory here. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>

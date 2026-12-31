@@ -7,7 +7,8 @@ UI in **English and Turkish** (switchable, defaults to the system language).
 
 ## Features
 
-- **3-panel Studio UI** with a curve on every profile card, a live curve scope that shows what happens to dark, mid and bright areas, and an adjustment inspector
+- **Profile strips with game artwork:** every profile is a strip with its game's picture (Steam's 3840×1240 artwork, your own file, or the Windows wallpaper for profiles without a game); the open one holds the editor, with a live curve that shows what happens to dark, mid and bright areas
+- **Your order:** drag a strip by its grip, or use the arrows
 - **Forgiving editing:** unsaved edits are marked, can be discarded, and come back with *Undo* after switching or deleting a profile
 - **Light & Tone:** Gamma, Exposure, Brightness, Contrast, Black Point, Black Level, White Level, Shadows, and Highlights (with inline numeric entry and double-click / right-click reset)
 - **Color & Filters:** Color Temperature (Kelvin), Green–Magenta tint, Hue/Strength tint, Saturation, Black & White, and Colorblind correction (Protanopia, Deuteranopia, Tritanopia)
@@ -28,6 +29,8 @@ GammaDeck uses standard Windows APIs only:
 - `MagSetFullscreenColorEffect` (Windows Magnification API, same mechanism as built-in Windows color filters) for Saturation, Black & White, and Colorblind matrices
 - `GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeature` (`dxva2.dll` DDC/CI) for hardware sharpness
 - `GetForegroundWindow` + `CreateToolhelp32Snapshot` when auto-profile switching is enabled (never opens a handle to game processes; the list of running games uses `EnumWindows` and the same snapshot)
+
+Game artwork: with *Get game artwork from Steam* on (default), the game or profile name is sent to Steam's public store search, and the picture is downloaded from Steam once and kept in `%AppData%\GammaDeck\covers`. Turn it off in Options to stay offline; artwork Steam already stored on this PC is still used.
 
 It does **not** inject into, hook, overlay, or read memory of game processes. (No warranty: every game's rules are its own.)
 
@@ -78,7 +81,7 @@ Set the `GAMMADECK_DATA` environment variable to a folder to run a build with it
 
 **GammaDeck**, ekranın **gama, ton, renk, eğri ve monitör keskinliği** ayarlarını yöneten; profiller, genel kısayollar ve tepsi hızlı paneli sunan modern koyu temalı bir Windows aracıdır. Asıl amaç: Escape from Tarkov gibi karanlık oyunlarda tek tuşla daha aydınlık bir "gece" profiline geçmek.
 
-- **3 Bölmeli Stüdyo Arayüzü:** Sol panelde görsel profil kartları, ortada ayarların koyu, orta ve açık tonlara etkisini gösteren canlı eğri, sürgülü Önce/Sonra karşılaştırması ve hazır ayarlar, sağda Işık/Renk/Keskinlik/Siyah-Beyaz/Renk Körlüğü, Etkileşimli Eğriler, Kanal bazlı ayar ve Seçenekler.
+- **Oyun görselli profil şeritleri:** Her profil, oyununun görseliyle bir şerittir (Steam'in 3840×1240 görseli, kendi dosyanız ya da oyunsuz profillerde Windows duvar kağıdı). Açık olan şerit ayarları ve canlı eğriyi içerir; sıralama sürükleyerek değişir. "Oyun görsellerini Steam'den getir" açıkken oyun ya da profil adı Steam'in açık aramasına gönderilir; Seçenekler'den kapatabilirsiniz.
 - **Tepsi Hızlı Paneli:** Tepsi simgesine sol tıklayarak profiller arası hızlı geçiş yapabilir, **Ekran Karartma (%0–80)** ve **Göz Koruma (4200 K)** açabilirsiniz.
 - **Nasıl çalışır / anti-cheat:** Ton/gama için Windows GDI `SetDeviceGammaRamp`, doygunluk/renk körlüğü için Windows Büyütme API'si (`Magnification.dll`), keskinlik için DDC/CI (`dxva2.dll`) kullanır. Uygulama/oyun algılama aktifken yalnızca ön plandaki pencerenin `.exe` adını (`GetForegroundWindow` + `CreateToolhelp32Snapshot`) okur; oyun process'ine handle açmaz, enjeksiyon veya bellek okuma yapmaz.
 - **Profiller, kısayollar ve otomatik geçiş:** Varsayılan `Ctrl+Alt+1` (Masaüstü), `Ctrl+Alt+2` (Tarkov Gece), `Ctrl+Alt+0` (sıfırla). Her profile uygulama/oyun adı (örn. `EscapeFromTarkov.exe`) bağlanabilir, oyun açıksa listeden tek tıkla seçilir; Alt-Tab ile çıkıldığında önceki renkler otomatik geri yüklenir. Ayarlar `%AppData%\GammaDeck\config.json` içindedir.
