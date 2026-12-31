@@ -38,7 +38,12 @@ public sealed class AppConfig
     public string PreviewImage { get; set; } = "";
     public List<Profile> Profiles { get; set; } = new();
 
-    internal static readonly string Dir =
+    /// <summary>Install new versions by themselves while the PC is idle.</summary>
+    public bool AutoUpdate { get; set; } = true;
+    /// <summary>Pressing the active profile's hotkey again goes back to the profile before it.</summary>
+    public bool HotkeyToggle { get; set; }
+
+    internal static readonly string Dir = AppInstance.DataOverride ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GammaDeck");
     private static string DefaultFilePath => Path.Combine(Dir, "config.json");
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };

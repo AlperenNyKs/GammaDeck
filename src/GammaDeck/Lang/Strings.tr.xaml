@@ -3,8 +3,8 @@
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
     <sys:String x:Key="LangSwitch">EN</sys:String>
     <sys:String x:Key="LanguageTip">Switch to English</sys:String>
-    <sys:String x:Key="MinimizeTip">Tepsiye küçült</sys:String>
-    <sys:String x:Key="CloseTip">Çıkış (orijinal renkleri geri yükler)</sys:String>
+    <sys:String x:Key="MinimizeTip">Küçült</sys:String>
+    <sys:String x:Key="CloseTip">Tepsiye kapat (çıkış tepsi menüsünde)</sys:String>
 
     <sys:String x:Key="Display">EKRAN</sys:String>
     <sys:String x:Key="AllMonitors">Tüm monitörler</sys:String>
@@ -22,7 +22,7 @@
     <sys:String x:Key="Delete">Sil</sys:String>
     <sys:String x:Key="Name">Ad</sys:String>
     <sys:String x:Key="Hotkey">Kısayol</sys:String>
-    <sys:String x:Key="Process">Uygulama / Oyun</sys:String>
+    <sys:String x:Key="Process">Oyun</sys:String>
     <sys:String x:Key="ProcessTip">Uygulama dosya ad(lar)ı, örn. EscapeFromTarkov.exe (virgülle ayırın).</sys:String>
     <sys:String x:Key="BrowseTip">Uygulama (.exe) seç</sys:String>
     <sys:String x:Key="HotkeyTip">Tıklayın, sonra tuş kombinasyonuna basın. Backspace temizler.</sys:String>
@@ -58,16 +58,12 @@
 
     <!-- v1.2 -->
     <sys:String x:Key="PowerTip">Aç / kapat (kapalıyken orijinal ekran döner, ayarlar saklanır)</sys:String>
-    <sys:String x:Key="ShowOnScreen">Ekranda göster</sys:String>
-    <sys:String x:Key="ShowOnScreenTip">Kapalı: sadece önizleme üzerinde düzenlersiniz, ekran değişmez.</sys:String>
     <sys:String x:Key="CaptureScreen">Ekranı yakala</sys:String>
     <sys:String x:Key="CaptureScreenTip">Seçili ekranın görüntüsünü önizleme resmi olarak kullan</sys:String>
     <sys:String x:Key="LoadImage">Resim yükle</sys:String>
     <sys:String x:Key="TestPattern">Test deseni</sys:String>
     <sys:String x:Key="Original">Orijinal</sys:String>
     <sys:String x:Key="Adjusted">Ayarlı</sys:String>
-    <sys:String x:Key="LiveOnScreen">Ekranda canlı</sys:String>
-    <sys:String x:Key="CaptureHint">Ekran görüntüsü alındı. Önce / sonra karşılaştırması için "Ekranda göster"i kapatın.</sys:String>
     <sys:String x:Key="TabAdjust">Ayarlar</sys:String>
     <sys:String x:Key="TabCurves">Eğriler</sys:String>
     <sys:String x:Key="TabChannels">Kanallar</sys:String>
@@ -129,8 +125,7 @@
 
     <sys:String x:Key="ScreenDim">Ekran karartma</sys:String>
     <sys:String x:Key="EyeCare">Göz koruma</sys:String>
-    <sys:String x:Key="OpenApp">GammaDeck</sys:String>
-    <sys:String x:Key="OpenAppSub">Tüm ayarlar</sys:String>
+    <sys:String x:Key="OpenAppSub">GammaDeck'i aç</sys:String>
 
     <sys:String x:Key="TrayShow">Göster</sys:String>
     <sys:String x:Key="TrayReset">Varsayılana sıfırla</sys:String>
@@ -156,4 +151,33 @@
     <sys:String x:Key="HdrActiveShort">Açık ({0})</sys:String>
     <sys:String x:Key="CheckUpdatesBtn">Güncellemeleri denetle</sys:String>
     <sys:String x:Key="QuickOpenTip">Tam stüdyo penceresini aç</sys:String>
+
+    <!-- v1.5 -->
+    <sys:String x:Key="Edited">düzenlendi</sys:String>
+    <sys:String x:Key="Revert">Değişiklikleri geri al</sys:String>
+    <sys:String x:Key="RevertTip">Profilin kayıtlı haline dön</sys:String>
+    <sys:String x:Key="Undo">Geri al</sys:String>
+    <sys:String x:Key="StatusEditsDropped">{0} uygulandı, değişiklikler bırakıldı.</sys:String>
+    <sys:String x:Key="StatusDeleted">Profil silindi: {0}</sys:String>
+    <sys:String x:Key="SectionLevels">Seviyeler</sys:String>
+    <sys:String x:Key="StageScope">Canlı eğri</sys:String>
+    <sys:String x:Key="StageScopeTip">Ayarların her parlaklık seviyesine etkisi</sys:String>
+    <sys:String x:Key="StageCompare">Önce / sonra</sys:String>
+    <sys:String x:Key="StageCompareTip">Bir görüntü üzerinde karşılaştır. Bu sırada ekran orijinal renklerine döner.</sys:String>
+    <sys:String x:Key="CompareHint">Karşılaştırma sırasında ekran orijinal renklerindedir. "Canlı eğri" ayarlarını geri getirir.</sys:String>
+    <sys:String x:Key="ScopeNearBlack">Karanlık bölgeler</sys:String>
+    <sys:String x:Key="ScopeMid">Orta tonlar</sys:String>
+    <sys:String x:Key="ScopeWhite">Beyaz</sys:String>
+    <sys:String x:Key="ScopeDark">Koyu</sys:String>
+    <sys:String x:Key="ScopeBright">Açık</sys:String>
+    <sys:String x:Key="AutoSwitchShort">Otomatik geçiş</sys:String>
+    <sys:String x:Key="HotkeyToggle">Aynı kısayola tekrar basınca önceki profile dön</sys:String>
+    <sys:String x:Key="AutoUpdate">Güncellemeleri otomatik kur</sys:String>
+    <sys:String x:Key="AutoUpdateTip">Arka planda indirir, bilgisayar başında değilken kurar; oyun sırasında asla kurmaz.</sys:String>
+    <sys:String x:Key="UpdateInstallButton">Şimdi güncelle</sys:String>
+    <sys:String x:Key="UpdateReady">{0} hazır. Sen yokken kendiliğinden kurulur, istersen şimdi kur.</sys:String>
+    <sys:String x:Key="UpdateDownloading">Güncelleme indiriliyor... %{0:0}</sys:String>
+    <sys:String x:Key="UpdateInstalling">Güncelleme kuruluyor, GammaDeck yeniden açılacak...</sys:String>
+    <sys:String x:Key="UpdateInstallFailed">Güncelleme kurulamadı. Sürüm sayfasından indirebilirsin.</sys:String>
+    <sys:String x:Key="UpdateSaveFirst">Önce profil değişikliklerini kaydet ya da geri al, sonra güncelle.</sys:String>
 </ResourceDictionary>

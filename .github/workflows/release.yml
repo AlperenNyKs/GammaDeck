@@ -1,14 +1,17 @@
-name: Release
+name: Build
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,16 +23,56 @@ jobs:
       - name: Run unit tests
         run: dotnet test tests/GammaDeck.Tests/GammaDeck.Tests.csproj -c Release
 
-      - name: Publish single-file exe
-        shell: pwsh
-        run: |
-          $version = '${{ github.ref_name }}'.TrimStart('v')
-          dotnet publish src/GammaDeck/GammaDeck.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true -p:Version=$version -o publish
-
-      - name: Create release
+      # v* tag -> release that version. Push to main -> release <Version> from the project file if it has no
+      # release yet (raise it and merge to publish). Anything else is only a test build.
+      - name: Determine version
+        id: ver
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create '${{ github.ref_name }}' publish/GammaDeck.exe --title '${{ github.ref_name }}' --generate-notes
+        run: |
+          [xml]$proj = Get-Content src/GammaDeck/GammaDeck.csproj
+          $base = ([string]$proj.Project.PropertyGroup.Version).Trim()
+          $version = "$base-ci.${{ github.run_number }}"
+          $release = $false
+          if ('${{ github.ref_type }}' -eq 'tag') {
+            $version = '${{ github.ref_name }}'.TrimStart('v')
+            $release = $true
+          } elseif ('${{ github.event_name }}' -eq 'push') {
+            gh release view "v$base" --repo '${{ github.repository }}' *> $null
+            if ($LASTEXITCODE -ne 0) { $version = $base; $release = $true }
+          }
+          $parts = ($version -split '-')[0].Split('.')
+          while ($parts.Count -lt 4) { $parts += '0' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "numeric=$($parts[0..3] -join '.')" >> $env:GITHUB_OUTPUT
+          "release=$($release.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          $global:LASTEXITCODE = 0
+
+      # A plain folder, not a compressed single file: that one unpacks itself into memory on every start.
+      - name: Publish
+        run: dotnet publish src/GammaDeck/GammaDeck.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:Version=${{ steps.ver.outputs.version }} -o publish
+
+      - name: Install Inno Setup
+        run: choco upgrade innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.version }}" "/DAppNumericVersion=${{ steps.ver.outputs.numeric }}" installer\GammaDeck.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GammaDeck-Setup-${{ steps.ver.outputs.version }}
+          path: installer-output/*.exe
+          retention-days: 30
+
+      - name: Create release
+        if: steps.ver.outputs.release == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'v${{ steps.ver.outputs.version }}'
+          gh release create $tag (Get-ChildItem installer-output\*.exe).FullName --target '${{ github.sha }}' --title $tag --generate-notes

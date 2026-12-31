@@ -13,6 +13,7 @@ internal sealed class PreviewImage
     public int Width { get; }
     public int Height { get; }
     public byte[] Pixels { get; }
+    private byte[]? _output; // reused: a new multi-megabyte array per slider step would churn the large object heap
 
     public PreviewImage(int width, int height, byte[] pixels)
     {
@@ -47,7 +48,7 @@ internal sealed class PreviewImage
         var m = ColorMath.EffectMatrix(settings);
         bool identity = ColorMath.IsIdentity(m);
         var src = Pixels;
-        var dst = new byte[src.Length];
+        var dst = _output ??= new byte[src.Length];
         for (int p = 0; p < src.Length; p += 4)
         {
             int b = src[p], g = src[p + 1], r = src[p + 2];
@@ -185,21 +186,6 @@ internal sealed class PreviewImage
         int w = converted.PixelWidth, h = converted.PixelHeight;
         var px = new byte[w * h * 4];
         converted.CopyPixels(px, w * 4, 0);
-        return new PreviewImage(w, h, px);
-    }
-
-    /// <summary>Downscaled copy for thumbnails.</summary>
-    public PreviewImage Thumbnail(int maxWidth)
-    {
-        double scale = Math.Min(1.0, maxWidth / (double)Width);
-        int w = Math.Max(1, (int)(Width * scale)), h = Math.Max(1, (int)(Height * scale));
-        var px = new byte[w * h * 4];
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                int sx = Math.Min(Width - 1, (int)(x / scale)), sy = Math.Min(Height - 1, (int)(y / scale));
-                Array.Copy(Pixels, (sy * Width + sx) * 4, px, (y * w + x) * 4, 4);
-            }
         return new PreviewImage(w, h, px);
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace GammaDeck;
 
@@ -33,17 +34,27 @@ public sealed record MonitorInfo(string DeviceName, string Label, string Id = ""
 
 /// <summary>
 /// Reads and writes the GPU output gamma ramp per display via GDI.
-/// The ramps found at startup are kept so they can be restored on exit or crash.
+/// The ramps found at startup are kept so they can be restored on exit or crash. They are also written to
+/// disk while a changed ramp is on screen: if the process is killed, the next start still knows the originals
+/// instead of taking the leftover ramp for one.
 /// </summary>
 public sealed class GammaService
 {
     private readonly Dictionary<string, ushort[]> _original = new();
+    private readonly string _statePath;
+    private Dictionary<string, ushort[]> _leftover;
+    private readonly HashSet<string> _touched = new();
+    private bool _stateSaved;
     private bool _closed;
 
     public IReadOnlyList<MonitorInfo> Monitors { get; private set; } = Array.Empty<MonitorInfo>();
 
-    public GammaService()
+    public GammaService() : this(Path.Combine(AppConfig.Dir, "original-ramps.json")) { }
+
+    internal GammaService(string statePath)
     {
+        _statePath = statePath;
+        _leftover = LoadState(statePath);
         RefreshMonitors();
     }
 
@@ -58,12 +69,53 @@ public sealed class GammaService
         {
             if (_original.ContainsKey(m.DeviceName)) continue;
             var ramp = GetRamp(m.DeviceName);
-            if (ramp != null) _original[m.DeviceName] = ramp;
+            if (ramp == null) continue;
+            if (_leftover.TryGetValue(StateKey(m), out var saved))
+            {
+                ramp = saved;
+                _touched.Add(m.DeviceName);
+            }
+            _original[m.DeviceName] = ramp;
+            _stateSaved = false;
         }
         Monitors = list.Select(m => m with { SupportsRamp = _original.ContainsKey(m.DeviceName) }).ToList();
     }
 
-    public bool SetRamp(string device, ushort[] ramp) => !_closed && Write(device, ramp);
+    public bool SetRamp(string device, ushort[] ramp)
+    {
+        if (_closed) return false;
+        if (!_stateSaved) SaveState();
+        _touched.Add(device);
+        return Write(device, ramp);
+    }
+
+    private static string StateKey(MonitorInfo m) => m.Id.Length > 0 ? m.Id : m.DeviceName;
+
+    private void SaveState()
+    {
+        _stateSaved = true; // one attempt is enough: this only matters after a kill
+        try
+        {
+            var state = new Dictionary<string, ushort[]>(_leftover);
+            foreach (var m in Monitors)
+                if (_original.TryGetValue(m.DeviceName, out var ramp)) state[StateKey(m)] = ramp;
+            Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
+            File.WriteAllText(_statePath, JsonSerializer.Serialize(state));
+            _leftover = state;
+        }
+        catch (Exception) { /* best effort */ }
+    }
+
+    internal static Dictionary<string, ushort[]> LoadState(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return new();
+            var state = JsonSerializer.Deserialize<Dictionary<string, ushort[]>>(File.ReadAllText(path)) ?? new();
+            return state.Where(e => e.Value is { Length: 768 }).ToDictionary(e => e.Key, e => e.Value);
+        }
+        catch (Exception) { return new(); }
+    }
 
     /// <summary>
     /// Compares the display's current GPU gamma ramp against <paramref name="expectedRamp"/> using
@@ -78,7 +130,8 @@ public sealed class GammaService
         if (TryGetRamp(device, readBuffer))
         {
             if (RampsEqual(readBuffer, expectedRamp)) return true;
-            overwritten = true;
+            // A ramp Windows rejects never matches either; that is not another program overwriting it.
+            return overwritten = Write(device, expectedRamp);
         }
         return Write(device, expectedRamp);
     }
@@ -104,8 +157,11 @@ public sealed class GammaService
     /// <summary>Restores the original ramps and blocks any further changes (used on exit/crash).</summary>
     public void RestoreAndClose()
     {
+        if (_closed) return;
         _closed = true;
-        RestoreOriginal();
+        RestoreOriginal(_touched); // displays that were never changed may have been calibrated by another tool since
+        try { File.Delete(_statePath); }
+        catch (Exception) { /* best effort */ }
     }
 
     private static bool Write(string device, ushort[] ramp)

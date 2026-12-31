@@ -3,8 +3,8 @@
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
     <sys:String x:Key="LangSwitch">TR</sys:String>
     <sys:String x:Key="LanguageTip">Türkçe'ye geç</sys:String>
-    <sys:String x:Key="MinimizeTip">Minimize to tray</sys:String>
-    <sys:String x:Key="CloseTip">Exit (restores original colors)</sys:String>
+    <sys:String x:Key="MinimizeTip">Minimize</sys:String>
+    <sys:String x:Key="CloseTip">Close to tray (exit from the tray menu)</sys:String>
 
     <sys:String x:Key="Display">DISPLAY</sys:String>
     <sys:String x:Key="AllMonitors">All monitors</sys:String>
@@ -58,16 +58,12 @@
 
     <!-- v1.2 -->
     <sys:String x:Key="PowerTip">On / off (off restores the original screen, settings are kept)</sys:String>
-    <sys:String x:Key="ShowOnScreen">Show on screen</sys:String>
-    <sys:String x:Key="ShowOnScreenTip">Off: edit against the preview only, the screen stays untouched.</sys:String>
     <sys:String x:Key="CaptureScreen">Capture screen</sys:String>
     <sys:String x:Key="CaptureScreenTip">Use a screenshot of the selected display as the preview image</sys:String>
     <sys:String x:Key="LoadImage">Load image</sys:String>
     <sys:String x:Key="TestPattern">Test pattern</sys:String>
     <sys:String x:Key="Original">Original</sys:String>
     <sys:String x:Key="Adjusted">Adjusted</sys:String>
-    <sys:String x:Key="LiveOnScreen">Live on screen</sys:String>
-    <sys:String x:Key="CaptureHint">Screenshot captured. Turn "Show on screen" off to compare before / after.</sys:String>
     <sys:String x:Key="TabAdjust">Adjust</sys:String>
     <sys:String x:Key="TabCurves">Curves</sys:String>
     <sys:String x:Key="TabChannels">Channels</sys:String>
@@ -129,8 +125,7 @@
 
     <sys:String x:Key="ScreenDim">Screen dim</sys:String>
     <sys:String x:Key="EyeCare">Eye care</sys:String>
-    <sys:String x:Key="OpenApp">GammaDeck</sys:String>
-    <sys:String x:Key="OpenAppSub">All settings</sys:String>
+    <sys:String x:Key="OpenAppSub">Open GammaDeck</sys:String>
 
     <sys:String x:Key="TrayShow">Show</sys:String>
     <sys:String x:Key="TrayReset">Reset to default</sys:String>
@@ -156,4 +151,33 @@
     <sys:String x:Key="HdrActiveShort">On ({0})</sys:String>
     <sys:String x:Key="CheckUpdatesBtn">Check for updates</sys:String>
     <sys:String x:Key="QuickOpenTip">Open full studio window</sys:String>
+
+    <!-- v1.5 -->
+    <sys:String x:Key="Edited">edited</sys:String>
+    <sys:String x:Key="Revert">Discard changes</sys:String>
+    <sys:String x:Key="RevertTip">Go back to the saved version of this profile</sys:String>
+    <sys:String x:Key="Undo">Undo</sys:String>
+    <sys:String x:Key="StatusEditsDropped">{0} applied, edits dropped.</sys:String>
+    <sys:String x:Key="StatusDeleted">Profile deleted: {0}</sys:String>
+    <sys:String x:Key="SectionLevels">Levels</sys:String>
+    <sys:String x:Key="StageScope">Live curve</sys:String>
+    <sys:String x:Key="StageScopeTip">What the current settings do to every brightness level</sys:String>
+    <sys:String x:Key="StageCompare">Before / after</sys:String>
+    <sys:String x:Key="StageCompareTip">Compare on an image. The screen shows its original colors meanwhile.</sys:String>
+    <sys:String x:Key="CompareHint">Your screen shows its original colors while you compare. "Live curve" puts your settings back.</sys:String>
+    <sys:String x:Key="ScopeNearBlack">Dark areas</sys:String>
+    <sys:String x:Key="ScopeMid">Mid tones</sys:String>
+    <sys:String x:Key="ScopeWhite">White</sys:String>
+    <sys:String x:Key="ScopeDark">Dark</sys:String>
+    <sys:String x:Key="ScopeBright">Bright</sys:String>
+    <sys:String x:Key="AutoSwitchShort">Auto-switch</sys:String>
+    <sys:String x:Key="HotkeyToggle">Same hotkey again returns to the previous profile</sys:String>
+    <sys:String x:Key="AutoUpdate">Install updates automatically</sys:String>
+    <sys:String x:Key="AutoUpdateTip">Downloads in the background and installs while you are away from the PC, never during a game.</sys:String>
+    <sys:String x:Key="UpdateInstallButton">Update now</sys:String>
+    <sys:String x:Key="UpdateReady">{0} is ready. It installs by itself when you are away, or right now.</sys:String>
+    <sys:String x:Key="UpdateDownloading">Downloading the update... {0:0}%</sys:String>
+    <sys:String x:Key="UpdateInstalling">Installing the update, GammaDeck will restart...</sys:String>
+    <sys:String x:Key="UpdateInstallFailed">The update could not be installed. You can download it from the release page.</sys:String>
+    <sys:String x:Key="UpdateSaveFirst">Save or discard your profile changes first, then update.</sys:String>
 </ResourceDictionary>

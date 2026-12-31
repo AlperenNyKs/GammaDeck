@@ -76,6 +76,7 @@ internal static class AutoStart
     /// <summary>Returns false when the registry write is blocked (e.g. by policy).</summary>
     public static bool Set(bool enabled)
     {
+        if (AppInstance.IsSandbox) return false;
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
@@ -89,6 +90,7 @@ internal static class AutoStart
     /// <summary>If autostart is on but points at an old exe location (app was moved), points it at this exe.</summary>
     public static void RefreshPath()
     {
+        if (AppInstance.IsSandbox) return;
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
@@ -96,6 +98,26 @@ internal static class AutoStart
                 Set(true);
         }
         catch (Exception) { /* leave it as it is */ }
+    }
+}
+
+/// <summary>Tells whether the user is away, so an update restart (colors reset for a moment) disturbs nobody.</summary>
+internal static class UserActivity
+{
+    private static readonly TimeSpan IdleTime = TimeSpan.FromMinutes(5);
+
+    public static bool IsFullScreen() =>
+        Native.SHQueryUserNotificationState(out int state) != 0 ||
+        state is Native.QUNS_BUSY or Native.QUNS_RUNNING_D3D_FULL_SCREEN or Native.QUNS_PRESENTATION_MODE;
+
+    public static bool IsAway()
+    {
+        // Games and videos: input can be idle (gamepad, cutscene) while the screen is in use.
+        if (IsFullScreen()) return false;
+
+        var info = new Native.LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<Native.LASTINPUTINFO>() };
+        return Native.GetLastInputInfo(ref info) &&
+               unchecked((uint)Environment.TickCount - info.dwTime) >= IdleTime.TotalMilliseconds;
     }
 }
 
