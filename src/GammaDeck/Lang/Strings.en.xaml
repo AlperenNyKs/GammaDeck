@@ -15,7 +15,6 @@
     <sys:String x:Key="Contrast">Contrast</sys:String>
     <sys:String x:Key="Reset">Reset</sys:String>
 
-    <sys:String x:Key="Profiles">PROFILES</sys:String>
     <sys:String x:Key="Apply">Apply</sys:String>
     <sys:String x:Key="Save">Save</sys:String>
     <sys:String x:Key="New">New</sys:String>
@@ -63,12 +62,10 @@
     <sys:String x:Key="TestPattern">Test pattern</sys:String>
     <sys:String x:Key="Original">Original</sys:String>
     <sys:String x:Key="Adjusted">Adjusted</sys:String>
-    <sys:String x:Key="TabAdjust">Adjust</sys:String>
     <sys:String x:Key="TabCurves">Curves</sys:String>
     <sys:String x:Key="TabChannels">Channels</sys:String>
     <sys:String x:Key="ResetAll">Reset all</sys:String>
     <sys:String x:Key="ResetParamTip">Double-click to reset</sys:String>
-    <sys:String x:Key="ResetSectionTip">Reset this section</sys:String>
     <sys:String x:Key="EditingTarget">Editing: {0}</sys:String>
     <sys:String x:Key="ManualSettings">Manual</sys:String>
     <sys:String x:Key="StateOn">On</sys:String>
@@ -132,12 +129,8 @@
 
     <!-- v1.3 Studio UI -->
     <sys:String x:Key="TabOptions">Options</sys:String>
-    <sys:String x:Key="EditProfile">EDIT PROFILE</sys:String>
     <sys:String x:Key="DuplicateTip">Duplicate selected profile</sys:String>
     <sys:String x:Key="DeleteTip">Delete selected profile</sys:String>
-    <sys:String x:Key="NewProfileBtn">+ New</sys:String>
-    <sys:String x:Key="UnsavedBadge">Unsaved</sys:String>
-    <sys:String x:Key="NoProfiles">No profiles yet. Click + New to save one.</sys:String>
     <sys:String x:Key="MaximizeTip">Maximize / Restore</sys:String>
     <sys:String x:Key="OptionsBehavior">BEHAVIOR</sys:String>
     <sys:String x:Key="OptionsHotkeys">GLOBAL HOTKEYS</sys:String>
@@ -152,23 +145,16 @@
     <sys:String x:Key="QuickOpenTip">Open full studio window</sys:String>
 
     <!-- v1.5 -->
-    <sys:String x:Key="Edited">edited</sys:String>
-    <sys:String x:Key="Revert">Discard changes</sys:String>
     <sys:String x:Key="RevertTip">Go back to the saved version of this profile</sys:String>
     <sys:String x:Key="Undo">Undo</sys:String>
     <sys:String x:Key="StatusEditsDropped">{0} applied, edits dropped.</sys:String>
     <sys:String x:Key="StatusDeleted">Profile deleted: {0}</sys:String>
     <sys:String x:Key="SectionLevels">Levels</sys:String>
-    <sys:String x:Key="StageScope">Live curve</sys:String>
-    <sys:String x:Key="StageScopeTip">What the current settings do to every brightness level</sys:String>
     <sys:String x:Key="StageCompare">Before / after</sys:String>
     <sys:String x:Key="StageCompareTip">Compare on an image. The screen shows its original colors meanwhile.</sys:String>
-    <sys:String x:Key="CompareHint">Your screen shows its original colors while you compare. "Live curve" puts your settings back.</sys:String>
     <sys:String x:Key="ScopeNearBlack">Dark areas</sys:String>
     <sys:String x:Key="ScopeMid">Mid tones</sys:String>
     <sys:String x:Key="ScopeWhite">White</sys:String>
-    <sys:String x:Key="ScopeDark">Dark</sys:String>
-    <sys:String x:Key="ScopeBright">Bright</sys:String>
     <sys:String x:Key="AutoSwitchShort">Auto-switch</sys:String>
     <sys:String x:Key="HotkeyToggle">Same hotkey again returns to the previous profile</sys:String>
     <sys:String x:Key="AutoUpdate">Install updates automatically</sys:String>
@@ -185,4 +171,27 @@
     <sys:String x:Key="PickAppHeader">Running now</sys:String>
     <sys:String x:Key="PickAppNone">No open games or apps found</sys:String>
     <sys:String x:Key="PickAppBrowse">Choose a file...</sys:String>
+
+    <!-- v1.7 -->
+    <sys:String x:Key="TabScreen">Screen</sys:String>
+    <sys:String x:Key="StateLive">On screen</sys:String>
+    <sys:String x:Key="MonitorTip">Display these settings go to</sys:String>
+    <sys:String x:Key="Peek">Hold: original</sys:String>
+    <sys:String x:Key="PeekTip">Shows your screen without any changes while you hold the button</sys:String>
+    <sys:String x:Key="ChangeCover">Picture</sys:String>
+    <sys:String x:Key="CompareDone">Close comparison</sys:String>
+    <sys:String x:Key="PresetsLabel">Presets</sys:String>
+    <sys:String x:Key="ResetSection">Reset section</sys:String>
+    <sys:String x:Key="ReorderTip">Drag to change the order</sys:String>
+    <sys:String x:Key="MoveLeft">Move left</sys:String>
+    <sys:String x:Key="MoveRight">Move right</sys:String>
+    <sys:String x:Key="StatusOrderSaved">Order saved</sys:String>
+    <sys:String x:Key="CoverAuto">Game artwork (automatic)</sys:String>
+    <sys:String x:Key="CoverBuiltIn">Built-in picture</sys:String>
+    <sys:String x:Key="CoverFile">Choose a file...</sys:String>
+    <sys:String x:Key="CoverFocusAuto">Position: automatic</sys:String>
+    <sys:String x:Key="CoverFocusLeft">Show more of the left</sys:String>
+    <sys:String x:Key="CoverFocusRight">Show more of the right</sys:String>
+    <sys:String x:Key="OnlineCovers">Get game artwork from Steam</sys:String>
+    <sys:String x:Key="OnlineCoversTip">Sends the game or profile name to Steam’s public search. The picture is stored on this PC.</sys:String>
 </ResourceDictionary>

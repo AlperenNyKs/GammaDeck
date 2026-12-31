@@ -50,8 +50,8 @@
                 </DockPanel>
             </Border>
 
-            <!-- Profiles: curve, name, hotkey -->
-            <ScrollViewer MaxHeight="264" VerticalScrollBarVisibility="Auto" Margin="0,8,0,4">
+            <!-- Profiles: picture, name, hotkey, curve -->
+            <ScrollViewer MaxHeight="296" VerticalScrollBarVisibility="Auto" Margin="0,8,0,4">
                 <StackPanel x:Name="ProfileRows" />
             </ScrollViewer>
 

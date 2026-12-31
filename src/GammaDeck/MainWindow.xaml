@@ -3,455 +3,325 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:GammaDeck"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="GammaDeck" Icon="/app.ico" Width="1180" Height="780" MinWidth="1000" MinHeight="640"
+        Title="GammaDeck" Icon="/app.ico" Width="1240" Height="800" MinWidth="980" MinHeight="660"
         WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
         Background="{StaticResource Bg}" Foreground="{StaticResource Text}"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
-        Activated="Window_Activated" StateChanged="Window_StateChanged">
+        Activated="Window_Activated" StateChanged="Window_StateChanged" PreviewKeyDown="Window_PreviewKeyDown">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6" CornerRadius="10"
+        <shell:WindowChrome CaptionHeight="56" ResizeBorderThickness="6" CornerRadius="10"
                             GlassFrameThickness="0" UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
     <Border x:Name="RootFrame" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Bg}">
-        <DockPanel>
-            <!-- ===================== Title bar ===================== -->
-            <Grid DockPanel.Dock="Top" Height="44" Background="{StaticResource Panel}">
-                <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" IsHitTestVisible="False" />
-
-                <!-- Left: Brand + version pill -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                    <Border Width="4" Height="16" CornerRadius="2" Background="{StaticResource Accent}" Margin="0,0,9,0" />
-                    <TextBlock Text="GAMMA" FontWeight="Bold" FontSize="13" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
-                    <TextBlock Text="DECK" FontWeight="Bold" FontSize="13" Foreground="{StaticResource Text}" VerticalAlignment="Center" />
-                    <Border x:Name="VersionPill" Margin="8,0,0,0" CornerRadius="9" Padding="7,2"
-                            Background="{StaticResource Field}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                            VerticalAlignment="Center" Cursor="Hand"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
-                            ToolTip="{DynamicResource CheckUpdateTip}"
-                            MouseLeftButtonDown="VersionText_MouseLeftButtonDown">
-                        <TextBlock x:Name="VersionText" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource Dim}" />
-                    </Border>
-                </StackPanel>
-
-                <!-- Center: Live status & active profile pill -->
-                <Border HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Background="{StaticResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                        CornerRadius="16" Padding="5,3,12,3"
-                        shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <StackPanel Orientation="Horizontal">
-                        <ToggleButton x:Name="PowerButton" Width="26" Height="24" Cursor="Hand" Focusable="False"
+        <Grid PreviewMouseDown="Root_PreviewMouseDown" Background="Transparent">
+            <DockPanel>
+                <!-- ===================== Header ===================== -->
+                <DockPanel DockPanel.Dock="Top" Height="56" Margin="20,0,6,0">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <ComboBox x:Name="MonitorBox" Width="190" Height="36" DisplayMemberPath="Label" ToolTip="{DynamicResource MonitorTip}"
+                                  SelectionChanged="MonitorBox_SelectionChanged" />
+                        <Button x:Name="OptionsButton" Height="36" Margin="8,0,0,0" Padding="16,0" Content="{DynamicResource TabOptions}" Click="Options_Click" />
+                        <ToggleButton x:Name="PowerButton" Style="{StaticResource PowerToggle}" Height="36" Margin="8,0,8,0" Focusable="False"
                                       ToolTip="{DynamicResource PowerTip}" Click="PowerButton_Click">
-                            <ToggleButton.Template>
-                                <ControlTemplate TargetType="ToggleButton">
-                                    <Border x:Name="Bd" CornerRadius="12" Background="{StaticResource Field}">
-                                        <TextBlock x:Name="Icon" Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                                                   Foreground="{StaticResource Dim}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsChecked" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}" />
-                                            <Setter TargetName="Icon" Property="Foreground" Value="{StaticResource Accent}" />
-                                        </Trigger>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource FieldHover}" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </ToggleButton.Template>
-                        </ToggleButton>
-                        <Ellipse x:Name="LiveDot" Width="7" Height="7" Fill="{StaticResource Success}"
-                                 Margin="8,0,7,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ActiveProfileText" FontWeight="SemiBold" FontSize="11.5"
-                                   VerticalAlignment="Center" MaxWidth="240" TextTrimming="CharacterEllipsis" />
-                        <Border Width="1" Height="12" Background="{StaticResource Line}" Margin="8,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ActiveStateText" FontSize="11" Foreground="{StaticResource Dim}"
-                                   VerticalAlignment="Center" MaxWidth="160" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Right: Language & Window Controls -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button Style="{StaticResource TitleButton}" Width="44" Click="Lang_Click" FontSize="10.5" FontWeight="Bold"
-                            Content="{DynamicResource LangSwitch}" ToolTip="{DynamicResource LanguageTip}" />
-                    <Button Style="{StaticResource TitleButton}" Click="Minimize_Click" ToolTip="{DynamicResource MinimizeTip}"
-                            FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE921;" />
-                    <Button Style="{StaticResource TitleButton}" Click="Maximize_Click" ToolTip="{DynamicResource MaximizeTip}">
-                        <TextBlock x:Name="MaxButtonIcon" FontFamily="Segoe MDL2 Assets" FontSize="10" Text="&#xE922;" />
-                    </Button>
-                    <Button Style="{StaticResource CloseButton}" Click="Close_Click" ToolTip="{DynamicResource CloseTip}"
-                            FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE8BB;" />
-                </StackPanel>
-            </Grid>
-
-            <!-- ===================== 3-Panel Studio Workspace ===================== -->
-            <Grid Background="Transparent" PreviewMouseDown="Root_PreviewMouseDown">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="256" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="352" />
-                </Grid.ColumnDefinitions>
-
-                <!-- ===================== Left Rail: Profiles ===================== -->
-                <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
-                    <DockPanel Margin="12">
-                        <!-- Header -->
-                        <DockPanel DockPanel.Dock="Top" Margin="2,0,0,10">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="10,4" MinWidth="0"
-                                    FontSize="11" Content="{DynamicResource NewProfileBtn}" Click="NewProfile_Click" />
-                            <TextBlock Style="{StaticResource SectionEyebrow}" Text="{DynamicResource Profiles}" />
-                        </DockPanel>
-
-                        <!-- Selected Profile Editor Card -->
-                        <Border DockPanel.Dock="Bottom" Style="{StaticResource CardBorder}" Padding="10" Margin="0,10,0,0">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <Border x:Name="UnsavedBadge" DockPanel.Dock="Right" Background="{StaticResource AccentSoft}"
-                                            BorderBrush="{StaticResource AccentBorder}" BorderThickness="1" CornerRadius="4"
-                                            Padding="6,1" Visibility="Collapsed">
-                                        <TextBlock Text="{DynamicResource UnsavedBadge}" FontSize="10" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource Accent}" />
-                                    </Border>
-                                    <TextBlock Style="{StaticResource SectionEyebrow}" Text="{DynamicResource EditProfile}" />
-                                </DockPanel>
-
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="34" />
-                                        <RowDefinition Height="34" />
-                                        <RowDefinition Height="34" />
-                                    </Grid.RowDefinitions>
-
-                                    <TextBlock Style="{StaticResource Label}" FontSize="11.5" Margin="0,0,10,0" Text="{DynamicResource Name}" />
-                                    <TextBox x:Name="ProfileNameBox" Grid.Column="1" Height="28" TextChanged="ProfileField_Changed" />
-
-                                    <TextBlock Grid.Row="1" Style="{StaticResource Label}" FontSize="11.5" Margin="0,0,10,0" Text="{DynamicResource Hotkey}" />
-                                    <TextBox x:Name="ProfileHotkeyBox" Grid.Row="1" Grid.Column="1" Height="28" IsReadOnly="True"
-                                             Cursor="Hand" IsReadOnlyCaretVisible="False" ToolTip="{DynamicResource HotkeyTip}"
-                                             PreviewKeyDown="HotkeyBox_PreviewKeyDown" GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
-                                             LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
-
-                                    <TextBlock Grid.Row="2" Style="{StaticResource Label}" FontSize="11.5" Margin="0,0,10,0" Text="{DynamicResource Process}" />
-                                    <Grid Grid.Row="2" Grid.Column="1">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="ProcessBox" Height="28" ToolTip="{DynamicResource ProcessTip}" TextChanged="ProfileField_Changed" />
-                                        <Button x:Name="PickAppBtn" Grid.Column="1" MinWidth="28" Width="28" Height="28" Padding="0" Margin="5,0,0,0"
-                                                FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE70D;"
-                                                ToolTip="{DynamicResource PickAppTip}" Click="PickApp_Click" />
-                                    </Grid>
-                                </Grid>
-
-                                <Grid Margin="0,10,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <Button x:Name="RevertProfileBtn" Grid.ColumnSpan="3" Style="{StaticResource Ghost}" Visibility="Collapsed"
-                                            Margin="0,0,0,6" Content="{DynamicResource Revert}" ToolTip="{DynamicResource RevertTip}"
-                                            Click="RevertProfile_Click" />
-                                    <Button x:Name="SaveProfileBtn" Grid.Row="1" Content="{DynamicResource Save}" ToolTip="{DynamicResource SaveTip}"
-                                            Click="SaveProfile_Click" />
-                                    <Button Grid.Row="1" Grid.Column="1" Margin="6,0,0,0" MinWidth="32" Padding="8,5"
-                                            ToolTip="{DynamicResource DuplicateTip}" Click="DuplicateProfile_Click"
-                                            FontFamily="Segoe MDL2 Assets" FontSize="12" Content="&#xE8C8;" />
-                                    <Button x:Name="DeleteProfileBtn" Grid.Row="1" Grid.Column="2" Style="{StaticResource DangerButton}"
-                                            Margin="6,0,0,0" MinWidth="32" Padding="8,5"
-                                            ToolTip="{DynamicResource DeleteTip}" Click="DeleteProfile_Click"
-                                            FontFamily="Segoe MDL2 Assets" FontSize="12" Content="&#xE74D;" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Scrollable Profile Cards -->
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,2,0">
-                            <StackPanel>
-                                <StackPanel x:Name="ProfileListPanel" />
-                                <TextBlock x:Name="NoProfilesText" Text="{DynamicResource NoProfiles}"
-                                           Foreground="{StaticResource Dim}" TextWrapping="Wrap"
-                                           HorizontalAlignment="Center" TextAlignment="Center"
-                                           Margin="12,24" Visibility="Collapsed" />
-                            </StackPanel>
-                        </ScrollViewer>
-                    </DockPanel>
-                </Border>
-
-                <!-- ===================== Center Stage: Preview & Presets ===================== -->
-                <DockPanel Grid.Column="1" Margin="14,12,14,10">
-                    <!-- Display being edited + stage switch -->
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                        <Border DockPanel.Dock="Right" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
-                                BorderThickness="1" CornerRadius="8" Padding="3" Margin="12,0,0,0">
                             <StackPanel Orientation="Horizontal">
-                                <RadioButton x:Name="StageScope" Style="{StaticResource Tab}" GroupName="Stage" IsChecked="True" MinWidth="92"
-                                             Content="{DynamicResource StageScope}" ToolTip="{DynamicResource StageScopeTip}" Click="StageScope_Click" />
-                                <RadioButton x:Name="StageCompare" Style="{StaticResource Tab}" GroupName="Stage" MinWidth="112"
-                                             Content="{DynamicResource StageCompare}" ToolTip="{DynamicResource StageCompareTip}" Click="StageCompare_Click" />
+                                <Ellipse x:Name="LiveDot" Width="8" Height="8" Fill="{StaticResource Success}" Margin="0,0,9,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="ActiveStateText" VerticalAlignment="Center" />
+                                <TextBlock Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
-                        </Border>
-                        <ComboBox x:Name="MonitorBox" MaxWidth="300" HorizontalAlignment="Left" MinWidth="110" DisplayMemberPath="Label"
-                                  VerticalAlignment="Center" SelectionChanged="MonitorBox_SelectionChanged" />
-                    </DockPanel>
+                        </ToggleButton>
+                        <Button Style="{StaticResource TitleButton}" Width="44" Click="Lang_Click" FontSize="10.5" FontWeight="Bold"
+                                Content="{DynamicResource LangSwitch}" ToolTip="{DynamicResource LanguageTip}" />
+                        <Button Style="{StaticResource TitleButton}" Click="Minimize_Click" ToolTip="{DynamicResource MinimizeTip}"
+                                FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE921;" />
+                        <Button Style="{StaticResource TitleButton}" Click="Maximize_Click" ToolTip="{DynamicResource MaximizeTip}">
+                            <TextBlock x:Name="MaxButtonIcon" FontFamily="Segoe MDL2 Assets" FontSize="10" Text="&#xE922;" />
+                        </Button>
+                        <Button Style="{StaticResource CloseButton}" Click="Close_Click" ToolTip="{DynamicResource CloseTip}"
+                                FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE8BB;" />
+                    </StackPanel>
 
-                    <!-- Notices Stack -->
-                    <StackPanel DockPanel.Dock="Top">
-                        <Border x:Name="RangeNotice" Style="{StaticResource Notice}" Visibility="Collapsed">
-                            <DockPanel>
-                                <Button x:Name="RangeButton" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}"
-                                        Content="{DynamicResource RangeButton}" Margin="10,0,0,0" VerticalAlignment="Center" Click="Unlock_Click" />
-                                <TextBlock x:Name="RangeText" Foreground="{StaticResource WarnText}" FontSize="11.5"
-                                           TextWrapping="Wrap" VerticalAlignment="Center" />
-                            </DockPanel>
-                        </Border>
-                        <Border x:Name="HdrNotice" Style="{StaticResource Notice}" Visibility="Collapsed">
-                            <TextBlock x:Name="HdrText" Foreground="{StaticResource WarnText}" FontSize="11.5" TextWrapping="Wrap" />
-                        </Border>
-                        <Border x:Name="UpdateNotice" Style="{StaticResource Notice}"
-                                Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource AccentBorder}" Visibility="Collapsed">
-                            <DockPanel>
-                                <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}"
-                                        Content="{DynamicResource UpdateButton}" Margin="10,0,0,0" VerticalAlignment="Center" Click="Update_Click" />
-                                <TextBlock x:Name="UpdateText" Foreground="{StaticResource Text}" FontSize="11.5"
-                                           TextWrapping="Wrap" VerticalAlignment="Center" />
-                            </DockPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                        <TextBlock Text="GammaDeck" FontWeight="Bold" FontSize="16" VerticalAlignment="Center" />
+                        <Border x:Name="VersionPill" Margin="8,0,0,0" CornerRadius="9" Padding="7,2"
+                                Background="{StaticResource Field}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                VerticalAlignment="Center" Cursor="Hand"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource CheckUpdateTip}"
+                                MouseLeftButtonDown="VersionText_MouseLeftButtonDown">
+                            <TextBlock x:Name="VersionText" FontSize="10" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource Dim}" />
                         </Border>
                     </StackPanel>
 
-                    <!-- Bottom Status Bar -->
-                    <Grid DockPanel.Dock="Bottom" Margin="2,8,2,0" Height="24">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <Button x:Name="UndoButton" DockPanel.Dock="Right" Style="{StaticResource Ghost}" Foreground="{StaticResource Accent}"
-                                    FontWeight="SemiBold" MinWidth="0" Padding="8,2" Margin="6,0,0,0" Visibility="Collapsed"
-                                    Content="{DynamicResource Undo}" Click="Undo_Click" />
-                            <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="{StaticResource Accent}"
-                                     Margin="0,0,7,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <TextBlock x:Name="StatusText" Foreground="{StaticResource Dim}" FontSize="11.5"
-                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBlock x:Name="EditStateText" Grid.Column="1" Margin="12,0,0,0" Style="{StaticResource Label}" FontSize="11" />
-                    </Grid>
-
-                    <!-- Starting points -->
-                    <WrapPanel x:Name="PresetBar" DockPanel.Dock="Bottom" HorizontalAlignment="Center" Margin="0,10,0,0" />
-
-                    <!-- Stage: live curve scope, or before / after on an image -->
-                    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10">
-                        <Grid Margin="16,14">
-                            <DockPanel x:Name="ScopePage">
-                                <UniformGrid DockPanel.Dock="Bottom" Columns="3" Margin="0,14,0,0">
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource ScopeNearBlack}" />
-                                        <TextBlock x:Name="ScopeNearBlack" Style="{StaticResource ScopeValue}" />
-                                    </StackPanel>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource ScopeMid}" />
-                                        <TextBlock x:Name="ScopeMid" Style="{StaticResource ScopeValue}" />
-                                    </StackPanel>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource ScopeWhite}" />
-                                        <TextBlock x:Name="ScopeWhite" Style="{StaticResource ScopeValue}" />
-                                    </StackPanel>
-                                </UniformGrid>
-                                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Label}" FontSize="10.5" Text="{DynamicResource ScopeBright}" />
-                                    <TextBlock Style="{StaticResource Label}" FontSize="10.5" Text="{DynamicResource ScopeDark}" />
-                                </DockPanel>
-                                <local:LutView x:Name="Scope" />
-                            </DockPanel>
-
-                            <DockPanel x:Name="ComparePage" Visibility="Collapsed">
-                                <StackPanel x:Name="CompareTools" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8" Visibility="Collapsed">
-                                    <Button Style="{StaticResource Ghost}" ToolTip="{DynamicResource CaptureScreenTip}" Click="Capture_Click">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE722;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                            <TextBlock Text="{DynamicResource CaptureScreen}" FontSize="11.5" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="LoadImage_Click">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                            <TextBlock Text="{DynamicResource LoadImage}" FontSize="11.5" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="TestPattern_Click">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE80A;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                            <TextBlock Text="{DynamicResource TestPattern}" FontSize="11.5" />
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
-                                <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Label}" FontSize="11" Margin="0,8,0,0"
-                                           TextWrapping="Wrap" Text="{DynamicResource CompareHint}" />
-                                <Grid x:Name="PreviewHost" SizeChanged="PreviewHost_SizeChanged"
-                                      MouseLeftButtonDown="PreviewHost_MouseLeftButtonDown" MouseMove="PreviewHost_MouseMove"
-                                      MouseLeftButtonUp="PreviewHost_MouseLeftButtonUp" Background="Transparent">
-                                    <Image x:Name="AdjustedImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
-                                    <Image x:Name="OriginalImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
-                                    <Canvas x:Name="SplitCanvas" IsHitTestVisible="False">
-                                        <Rectangle x:Name="SplitLine" Width="2" Fill="White" Opacity="0.88" />
-                                        <Border x:Name="SplitKnob" Width="28" Height="28" CornerRadius="14" Background="White">
-                                            <Border.Effect>
-                                                <DropShadowEffect BlurRadius="8" ShadowDepth="1" Opacity="0.45" />
-                                            </Border.Effect>
-                                            <TextBlock Text="&#x2039; &#x203A;" Foreground="#14140F" FontWeight="Bold" FontSize="13"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
-                                        </Border>
-                                    </Canvas>
-                                    <Border x:Name="OriginalTag" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
-                                            Background="#D9181816" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                            CornerRadius="6" Padding="8,3" IsHitTestVisible="False">
-                                        <TextBlock Text="{DynamicResource Original}" FontSize="11" FontWeight="SemiBold" />
-                                    </Border>
-                                    <Border x:Name="AdjustedTag" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
-                                            Background="#D9181816" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                            CornerRadius="6" Padding="8,3" IsHitTestVisible="False">
-                                        <TextBlock x:Name="AdjustedTagText" Text="{DynamicResource Adjusted}" FontSize="11" FontWeight="SemiBold" />
-                                    </Border>
-                                </Grid>
-                            </DockPanel>
-                        </Grid>
-                    </Border>
+                    <!-- Status + undo -->
+                    <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,12,0">
+                        <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="{StaticResource Accent}"
+                                 Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Button x:Name="UndoButton" DockPanel.Dock="Right" Style="{StaticResource Ghost}" Foreground="{StaticResource Accent}"
+                                FontWeight="SemiBold" MinWidth="0" Padding="8,2" Margin="6,0,0,0" Visibility="Collapsed"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                Content="{DynamicResource Undo}" Click="Undo_Click" />
+                        <TextBlock x:Name="StatusText" Foreground="{StaticResource Dim}" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </DockPanel>
                 </DockPanel>
 
-                <!-- ===================== Right Inspector: Controls & Options ===================== -->
-                <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
-                    <DockPanel Margin="12">
-                        <!-- Segmented Tab Bar -->
-                        <Border DockPanel.Dock="Top" Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
-                                BorderThickness="1" CornerRadius="8" Padding="3">
-                            <UniformGrid Columns="4">
-                                <RadioButton x:Name="TabAdjust" Style="{StaticResource Tab}" GroupName="Tabs" IsChecked="True"
-                                             Content="{DynamicResource TabAdjust}" Checked="Tab_Checked" />
-                                <RadioButton x:Name="TabCurves" Style="{StaticResource Tab}" GroupName="Tabs"
-                                             Content="{DynamicResource TabCurves}" Checked="Tab_Checked" />
-                                <RadioButton x:Name="TabChannels" Style="{StaticResource Tab}" GroupName="Tabs"
-                                             Content="{DynamicResource TabChannels}" Checked="Tab_Checked" />
-                                <RadioButton x:Name="TabOptions" Style="{StaticResource Tab}" GroupName="Tabs"
-                                             Content="{DynamicResource TabOptions}" Checked="Tab_Checked" />
-                            </UniformGrid>
-                        </Border>
+                <!-- Notices Stack -->
+                <StackPanel DockPanel.Dock="Top" Margin="14,0,14,2">
+                    <Border x:Name="RangeNotice" Style="{StaticResource Notice}" Visibility="Collapsed">
+                        <DockPanel>
+                            <Button x:Name="RangeButton" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}"
+                                    Content="{DynamicResource RangeButton}" Margin="10,0,0,0" VerticalAlignment="Center" Click="Unlock_Click" />
+                            <TextBlock x:Name="RangeText" Foreground="{StaticResource WarnText}" FontSize="11.5"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Border x:Name="HdrNotice" Style="{StaticResource Notice}" Visibility="Collapsed">
+                        <TextBlock x:Name="HdrText" Foreground="{StaticResource WarnText}" FontSize="11.5" TextWrapping="Wrap" />
+                    </Border>
+                    <Border x:Name="UpdateNotice" Style="{StaticResource Notice}"
+                            Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource AccentBorder}" Visibility="Collapsed">
+                        <DockPanel>
+                            <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}"
+                                    Content="{DynamicResource UpdateButton}" Margin="10,0,0,0" VerticalAlignment="Center" Click="Update_Click" />
+                            <TextBlock x:Name="UpdateText" Foreground="{StaticResource Text}" FontSize="11.5"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
 
-                        <!-- Footer -->
-                        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
-                                Padding="0,10,0,0" Margin="0,10,0,0">
+                <!-- ===================== Profile strips; the open one holds the editor ===================== -->
+                <ScrollViewer x:Name="StripScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                              Margin="14,0,14,14" Focusable="False">
+                    <local:StripPanel x:Name="StripHost" MinWidth="{Binding ViewportWidth, ElementName=StripScroll}">
+                        <Border x:Name="Studio" Background="{StaticResource Panel}" CornerRadius="18">
                             <Grid>
-                                <Button HorizontalAlignment="Right" Style="{StaticResource DangerButton}" Click="Reset_Click">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE777;" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                                                   VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock Text="{DynamicResource ResetAll}" />
+                                <Grid.RowDefinitions>
+                                    <RowDefinition x:Name="HeroRow" Height="0.46*" MinHeight="150" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <local:CoverView x:Name="Hero" TopOnly="True" />
+                                <DockPanel x:Name="ComparePage" Margin="16,14,16,12" Visibility="Collapsed">
+                                    <StackPanel x:Name="CompareTools" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Style="{StaticResource Ghost}" ToolTip="{DynamicResource CaptureScreenTip}" Click="Capture_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE722;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBlock Text="{DynamicResource CaptureScreen}" FontSize="11.5" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="LoadImage_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBlock Text="{DynamicResource LoadImage}" FontSize="11.5" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="TestPattern_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE80A;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBlock Text="{DynamicResource TestPattern}" FontSize="11.5" />
+                                            </StackPanel>
+                                        </Button>
                                     </StackPanel>
-                                </Button>
+                                    <Grid x:Name="PreviewHost" SizeChanged="PreviewHost_SizeChanged"
+                                          MouseLeftButtonDown="PreviewHost_MouseLeftButtonDown" MouseMove="PreviewHost_MouseMove"
+                                          MouseLeftButtonUp="PreviewHost_MouseLeftButtonUp" Background="Transparent">
+                                        <Image x:Name="AdjustedImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <Image x:Name="OriginalImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <Canvas x:Name="SplitCanvas" IsHitTestVisible="False">
+                                            <Rectangle x:Name="SplitLine" Width="2" Fill="White" Opacity="0.88" />
+                                            <Border x:Name="SplitKnob" Width="28" Height="28" CornerRadius="14" Background="White">
+                                                <Border.Effect>
+                                                    <DropShadowEffect BlurRadius="8" ShadowDepth="1" Opacity="0.45" />
+                                                </Border.Effect>
+                                                <TextBlock Text="&#x2039; &#x203A;" Foreground="#14140F" FontWeight="Bold" FontSize="13"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
+                                            </Border>
+                                        </Canvas>
+                                        <Border x:Name="OriginalTag" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
+                                                Background="#D9181816" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                CornerRadius="6" Padding="8,3" IsHitTestVisible="False">
+                                            <TextBlock Text="{DynamicResource Original}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                        <Border x:Name="AdjustedTag" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
+                                                Background="#D9181816" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                CornerRadius="6" Padding="8,3" IsHitTestVisible="False">
+                                            <TextBlock x:Name="AdjustedTagText" Text="{DynamicResource Adjusted}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
+                                </DockPanel>
+                                <Border x:Name="StudioReorder" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12">
+                                    <Button x:Name="PeekButton" Style="{StaticResource Overlay}" Content="{DynamicResource Peek}" ToolTip="{DynamicResource PeekTip}"
+                                            PreviewMouseLeftButtonDown="Peek_Down" PreviewMouseLeftButtonUp="Peek_Up" LostMouseCapture="Peek_Lost" />
+                                    <Button x:Name="CoverButton" Style="{StaticResource Overlay}" Margin="8,0,0,0" Content="{DynamicResource ChangeCover}" Click="Cover_Click" />
+                                    <Button x:Name="CompareButton" Style="{StaticResource Overlay}" Margin="8,0,0,0" Content="{DynamicResource StageCompare}"
+                                            ToolTip="{DynamicResource StageCompareTip}" Click="Compare_Click" />
+                                </StackPanel>
+
+                                <DockPanel Grid.Row="1" Margin="22,14,22,14">
+                                    <!-- Profile: name and saving -->
+                                    <DockPanel DockPanel.Dock="Top" Height="40">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button x:Name="RevertProfileBtn" Height="36" Content="{DynamicResource Undo}" ToolTip="{DynamicResource RevertTip}"
+                                                    Visibility="Collapsed" Click="RevertProfile_Click" />
+                                            <Button x:Name="SaveProfileBtn" Height="36" Margin="8,0,0,0" Padding="22,0" Style="{StaticResource PrimaryButton}"
+                                                    Content="{DynamicResource Save}" ToolTip="{DynamicResource SaveTip}" Visibility="Collapsed" Click="SaveProfile_Click" />
+                                            <Button x:Name="DuplicateProfileBtn" Style="{StaticResource Ghost}" Width="36" Height="36" MinWidth="0" Margin="8,0,0,0" Padding="0"
+                                                    ToolTip="{DynamicResource DuplicateTip}" Click="DuplicateProfile_Click"
+                                                    FontFamily="Segoe MDL2 Assets" FontSize="13" Content="&#xE8C8;" />
+                                            <Button x:Name="DeleteProfileBtn" Style="{StaticResource Ghost}" Width="36" Height="36" MinWidth="0" Padding="0"
+                                                    ToolTip="{DynamicResource DeleteTip}" Click="DeleteProfile_Click"
+                                                    FontFamily="Segoe MDL2 Assets" FontSize="13" Content="&#xE74D;" />
+                                        </StackPanel>
+                                        <TextBox x:Name="ProfileNameBox" Style="{StaticResource TitleBox}" ToolTip="{DynamicResource Name}" TextChanged="ProfileField_Changed" />
+                                    </DockPanel>
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,6,0,0">
+                                        <TextBlock Style="{StaticResource Label}" Margin="0,0,8,0" Text="{DynamicResource Hotkey}" />
+                                        <TextBox x:Name="ProfileHotkeyBox" Width="118" Height="30" IsReadOnly="True"
+                                                 Cursor="Hand" IsReadOnlyCaretVisible="False" ToolTip="{DynamicResource HotkeyTip}"
+                                                 PreviewKeyDown="HotkeyBox_PreviewKeyDown" GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                 LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
+                                        <TextBlock Style="{StaticResource Label}" Margin="18,0,8,0" Text="{DynamicResource Process}" />
+                                        <TextBox x:Name="ProcessBox" Width="176" Height="30" ToolTip="{DynamicResource ProcessTip}" TextChanged="ProfileField_Changed" />
+                                        <Button x:Name="PickAppBtn" MinWidth="30" Width="30" Height="30" Padding="0" Margin="5,0,0,0"
+                                                FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE70D;"
+                                                ToolTip="{DynamicResource PickAppTip}" Click="PickApp_Click" />
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="TabBar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="-6,12,0,10" />
+
+                                    <!-- Starting points -->
+                                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="{DynamicResource ResetAll}" Padding="10,6" Click="Reset_Click" />
+                                        <TextBlock Style="{StaticResource Label}" Margin="0,0,8,0" Text="{DynamicResource PresetsLabel}" />
+                                        <WrapPanel x:Name="PresetBar" VerticalAlignment="Center" />
+                                    </DockPanel>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="28" />
+                                            <ColumnDefinition Width="0.92*" MaxWidth="460" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0" Focusable="False">
+                                            <Grid>
+                                                <StackPanel x:Name="LightPanel" />
+                                                <StackPanel x:Name="LevelsPanel" Visibility="Collapsed" />
+                                                <StackPanel x:Name="ColorPanel" Visibility="Collapsed" />
+                                                <StackPanel x:Name="CurvesPanel" Visibility="Collapsed">
+                                                    <DockPanel Margin="0,0,0,8">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Padding="8,3" MinWidth="0"
+                                                                Content="{DynamicResource ResetCurve}" Click="ResetCurve_Click" />
+                                                        <StackPanel x:Name="CurveChannelBar" Orientation="Horizontal" />
+                                                    </DockPanel>
+                                                    <Grid x:Name="CurveHost" Height="212" />
+                                                    <TextBlock Text="{DynamicResource CurvesHint}" Foreground="{StaticResource Dim}"
+                                                               TextWrapping="Wrap" FontSize="11.5" Margin="0,8,0,0" />
+                                                </StackPanel>
+                                                <StackPanel x:Name="ChannelsPanel" Visibility="Collapsed" />
+                                                <StackPanel x:Name="ScreenPanel" Visibility="Collapsed" />
+                                            </Grid>
+                                        </ScrollViewer>
+
+                                        <DockPanel Grid.Column="2" VerticalAlignment="Top">
+                                            <TextBlock x:Name="EditStateText" DockPanel.Dock="Bottom" Style="{StaticResource Label}" FontSize="11.5"
+                                                       Margin="0,12,0,0" TextWrapping="Wrap" />
+                                            <UniformGrid DockPanel.Dock="Bottom" Columns="3" Margin="0,10,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource ScopeNearBlack}" />
+                                                    <TextBlock x:Name="ScopeNearBlack" Style="{StaticResource ScopeValue}" />
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource ScopeMid}" />
+                                                    <TextBlock x:Name="ScopeMid" Style="{StaticResource ScopeValue}" />
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource ScopeWhite}" />
+                                                    <TextBlock x:Name="ScopeWhite" Style="{StaticResource ScopeValue}" />
+                                                </StackPanel>
+                                            </UniformGrid>
+                                            <local:LutView x:Name="Scope" Height="176" />
+                                        </DockPanel>
+                                    </Grid>
+                                </DockPanel>
                             </Grid>
                         </Border>
+                    </local:StripPanel>
+                </ScrollViewer>
+            </DockPanel>
 
-                        <!-- Tab Content -->
-                        <Grid Margin="0,10,0,0">
-                            <ScrollViewer x:Name="AdjustPage" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
-                                <StackPanel x:Name="AdjustPanel" />
-                            </ScrollViewer>
-
-                            <ScrollViewer x:Name="CurvesPage" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0" Visibility="Collapsed">
-                                <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Line}"
-                                        BorderThickness="1" CornerRadius="10" Padding="10" VerticalAlignment="Top">
-                                    <StackPanel>
-                                        <DockPanel Margin="0,0,0,10">
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Padding="8,3" MinWidth="0"
-                                                    Content="{DynamicResource ResetCurve}" Click="ResetCurve_Click" />
-                                            <StackPanel x:Name="CurveChannelBar" Orientation="Horizontal" />
-                                        </DockPanel>
-                                        <Grid x:Name="CurveHost" Height="310" />
-                                        <TextBlock Text="{DynamicResource CurvesHint}" Foreground="{StaticResource Dim}"
-                                                   TextWrapping="Wrap" FontSize="11" Margin="2,10,2,0" />
-                                    </StackPanel>
-                                </Border>
-                            </ScrollViewer>
-
-                            <ScrollViewer x:Name="ChannelsPage" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0" Visibility="Collapsed">
-                                <StackPanel x:Name="ChannelsPanel" />
-                            </ScrollViewer>
-
-                            <ScrollViewer x:Name="OptionsPage" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0" Visibility="Collapsed">
+            <!-- ===================== Options ===================== -->
+            <Grid x:Name="OptionsLayer" Background="#80000000" Visibility="Collapsed" MouseLeftButtonDown="OptionsLayer_MouseLeftButtonDown">
+                <Border Width="400" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,58,20,20" Padding="14" CornerRadius="16"
+                        Background="{StaticResource Panel}" BorderBrush="{StaticResource LineHover}" BorderThickness="1"
+                        MouseLeftButtonDown="OptionsPanel_MouseLeftButtonDown">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel>
+                            <!-- Behavior Card -->
+                            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <!-- Behavior Card -->
-                                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource Header}" Text="{DynamicResource OptionsBehavior}" />
-                                            <CheckBox x:Name="ReapplyCheck" Content="{DynamicResource Reapply}" Click="ReapplyCheck_Click" />
-                                            <CheckBox x:Name="AutoProfileCheck" Content="{DynamicResource AutoProfile}" Margin="0,10,0,0" Click="AutoProfileCheck_Click" />
-                                            <CheckBox x:Name="HotkeyToggleCheck" Content="{DynamicResource HotkeyToggle}" Margin="0,10,0,0" Click="HotkeyToggleCheck_Click" />
-                                            <CheckBox x:Name="StartupProfileCheck" Content="{DynamicResource ApplyOnStartup}" Margin="0,10,0,0" Click="StartupProfileCheck_Click" />
-                                            <CheckBox x:Name="StartupCheck" Content="{DynamicResource StartWithWindows}" Margin="0,10,0,0" Click="StartupCheck_Click" />
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!-- Global Hotkey Card -->
-                                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource Header}" Text="{DynamicResource OptionsHotkeys}" />
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition />
-                                                    <ColumnDefinition Width="140" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Style="{StaticResource Label}" Text="{DynamicResource ResetHotkey}" />
-                                                <TextBox x:Name="ResetHotkeyBox" Grid.Column="1" Height="28" IsReadOnly="True"
-                                                         Cursor="Hand" IsReadOnlyCaretVisible="False" ToolTip="{DynamicResource HotkeyTip}"
-                                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown" GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
-                                                         LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
-                                            </Grid>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!-- System & Updates Card -->
-                                    <Border Style="{StaticResource CardBorder}">
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource Header}" Text="{DynamicResource OptionsSystem}" />
-                                            <DockPanel Margin="0,0,0,10">
-                                                <Button x:Name="OptionsUnlockBtn" DockPanel.Dock="Right" Padding="9,3" MinWidth="0" FontSize="11"
-                                                        Content="{DynamicResource RangeButton}" Click="Unlock_Click" Margin="8,0,0,0" />
-                                                <StackPanel>
-                                                    <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource RangeStatusLabel}" />
-                                                    <TextBlock x:Name="RangeStatusText" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </DockPanel>
-                                            <StackPanel Margin="0,0,0,12">
-                                                <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource HdrStatusLabel}" />
-                                                <TextBlock x:Name="HdrStatusText" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                            <CheckBox x:Name="AutoUpdateCheck" Content="{DynamicResource AutoUpdate}" ToolTip="{DynamicResource AutoUpdateTip}"
-                                                      Margin="0,0,0,12" Click="AutoUpdateCheck_Click" />
-                                            <DockPanel>
-                                                <Button DockPanel.Dock="Right" Content="{DynamicResource CheckUpdatesBtn}"
-                                                        Padding="10,5" FontSize="11.5" Click="CheckUpdatesBtn_Click" />
-                                                <TextBlock x:Name="OptionsVersionText" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                                           Foreground="{StaticResource Dim}" VerticalAlignment="Center" />
-                                            </DockPanel>
-                                        </StackPanel>
-                                    </Border>
+                                    <TextBlock Style="{StaticResource Header}" Text="{DynamicResource OptionsBehavior}" />
+                                    <CheckBox x:Name="ReapplyCheck" Content="{DynamicResource Reapply}" Click="ReapplyCheck_Click" />
+                                    <CheckBox x:Name="AutoProfileCheck" Content="{DynamicResource AutoProfile}" Margin="0,10,0,0" Click="AutoProfileCheck_Click" />
+                                    <CheckBox x:Name="OnlineCoversCheck" Content="{DynamicResource OnlineCovers}" ToolTip="{DynamicResource OnlineCoversTip}" Margin="0,10,0,0" Click="OnlineCoversCheck_Click" />
+                                <CheckBox x:Name="HotkeyToggleCheck" Content="{DynamicResource HotkeyToggle}" Margin="0,10,0,0" Click="HotkeyToggleCheck_Click" />
+                                    <CheckBox x:Name="StartupProfileCheck" Content="{DynamicResource ApplyOnStartup}" Margin="0,10,0,0" Click="StartupProfileCheck_Click" />
+                                    <CheckBox x:Name="StartupCheck" Content="{DynamicResource StartWithWindows}" Margin="0,10,0,0" Click="StartupCheck_Click" />
                                 </StackPanel>
-                            </ScrollViewer>
-                        </Grid>
-                    </DockPanel>
+                            </Border>
+
+                            <!-- Global Hotkey Card -->
+                            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Header}" Text="{DynamicResource OptionsHotkeys}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition />
+                                            <ColumnDefinition Width="140" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource Label}" Text="{DynamicResource ResetHotkey}" />
+                                        <TextBox x:Name="ResetHotkeyBox" Grid.Column="1" Height="28" IsReadOnly="True"
+                                                 Cursor="Hand" IsReadOnlyCaretVisible="False" ToolTip="{DynamicResource HotkeyTip}"
+                                                 PreviewKeyDown="HotkeyBox_PreviewKeyDown" GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                 LostKeyboardFocus="HotkeyBox_LostKeyboardFocus" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- System & Updates Card -->
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Header}" Text="{DynamicResource OptionsSystem}" />
+                                    <DockPanel Margin="0,0,0,10">
+                                        <Button x:Name="OptionsUnlockBtn" DockPanel.Dock="Right" Padding="9,3" MinWidth="0" FontSize="11"
+                                                Content="{DynamicResource RangeButton}" Click="Unlock_Click" Margin="8,0,0,0" />
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource RangeStatusLabel}" />
+                                            <TextBlock x:Name="RangeStatusText" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <StackPanel Margin="0,0,0,12">
+                                        <TextBlock Style="{StaticResource Label}" FontSize="11" Text="{DynamicResource HdrStatusLabel}" />
+                                        <TextBlock x:Name="HdrStatusText" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="AutoUpdateCheck" Content="{DynamicResource AutoUpdate}" ToolTip="{DynamicResource AutoUpdateTip}"
+                                              Margin="0,0,0,12" Click="AutoUpdateCheck_Click" />
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="{DynamicResource CheckUpdatesBtn}"
+                                                Padding="10,5" FontSize="11.5" Click="CheckUpdatesBtn_Click" />
+                                        <TextBlock x:Name="OptionsVersionText" FontFamily="Cascadia Mono, Consolas" FontSize="12"
+                                                   Foreground="{StaticResource Dim}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Border>
             </Grid>
-        </DockPanel>
+        </Grid>
     </Border>
 </Window>

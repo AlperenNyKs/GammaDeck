@@ -16,6 +16,10 @@ public sealed class Profile
     /// <summary>Optional foreground executable name(s), comma-separated (e.g. EscapeFromTarkov.exe).</summary>
     public string ProcessName { get; set; } = "";
     public ColorSettings Settings { get; set; } = new();
+    /// <summary>Picture: empty = automatic, <see cref="CoverArt.BuiltIn"/>, or a file path.</summary>
+    public string Cover { get; set; } = "";
+    /// <summary>Horizontal center of the picture in a narrow strip (0..1); negative = automatic.</summary>
+    public double CoverFocus { get; set; } = -1;
 
     public override string ToString() => Name;
 }
@@ -40,6 +44,8 @@ public sealed class AppConfig
 
     /// <summary>Install new versions by themselves while the PC is idle.</summary>
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>Look up game artwork on Steam (sends the game or profile name to Steam's public search).</summary>
+    public bool OnlineCovers { get; set; } = true;
     /// <summary>Pressing the active profile's hotkey again goes back to the profile before it.</summary>
     public bool HotkeyToggle { get; set; }
 

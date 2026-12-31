@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -90,41 +91,35 @@ public partial class QuickPanel : Window
             var p = profile;
             bool isActive = active.Length > 0 && p.Name == active;
 
+            var cover = new CoverView { Width = 46, Height = 42, Radius = 9, Margin = new Thickness(0, 0, 11, 0) };
+            _ = ShowCoverAsync(cover, p);
             var glyph = LutView.Glyph(p.Settings);
             glyph.Highlighted = isActive;
-            glyph.Margin = new Thickness(0, 0, 10, 0);
+            glyph.Margin = new Thickness(10, 0, 0, 0);
 
-            var row = new DockPanel();
-            DockPanel.SetDock(glyph, Dock.Left);
-            row.Children.Add(glyph);
-            if (p.Hotkey.Length > 0)
-            {
-                var hotkey = new TextBlock
-                {
-                    Text = p.Hotkey,
-                    FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                    FontSize = 10.5,
-                    Foreground = (Brush)FindResource("Dim"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(8, 0, 0, 0),
-                };
-                DockPanel.SetDock(hotkey, Dock.Right);
-                row.Children.Add(hotkey);
-            }
-            row.Children.Add(new TextBlock
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock
             {
                 Text = p.Name,
-                FontSize = 12.5,
+                FontSize = 13,
                 FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center,
             });
+            if (p.Hotkey.Length > 0)
+                text.Children.Add(new TextBlock { Text = p.Hotkey, FontSize = 11, Foreground = (Brush)FindResource("Dim"), Margin = new Thickness(0, 2, 0, 0) });
+
+            var row = new DockPanel();
+            DockPanel.SetDock(cover, Dock.Left);
+            DockPanel.SetDock(glyph, Dock.Right);
+            row.Children.Add(cover);
+            row.Children.Add(glyph);
+            row.Children.Add(text);
 
             var button = new Button
             {
                 Style = (Style)FindResource("Tile"),
                 Margin = new Thickness(0, 0, 0, 4),
-                Padding = new Thickness(7, 6, 10, 6),
+                Padding = new Thickness(6, 5, 10, 5),
                 Content = row,
                 Background = (Brush)FindResource(isActive ? "AccentSoft" : "Panel"),
                 BorderBrush = isActive ? (Brush)FindResource("AccentBorder") : Brushes.Transparent,
@@ -133,6 +128,8 @@ public partial class QuickPanel : Window
             ProfileRows.Children.Add(button);
         }
     }
+
+    private async Task ShowCoverAsync(CoverView view, Profile profile) => view.Source = await _owner.SliceAsync(profile);
 
     private void PowerButton_Click(object sender, RoutedEventArgs e) => _owner.SetLive(PowerButton.IsChecked == true);
 
