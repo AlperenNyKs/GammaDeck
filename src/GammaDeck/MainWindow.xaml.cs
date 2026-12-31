@@ -672,7 +672,7 @@ public partial class MainWindow : Window
             typeRow,
             Bind("Strength", 0, 100, 0, 1, ParamSlider.Percent, s => s.ColorblindStrength, (s, v) => s.ColorblindStrength = v));
 
-        foreach (var e in new[] { light, color, levels, sharpen, bw, colorblind }) AdjustPanel.Children.Add(e);
+        foreach (var e in new[] { light, levels, color, sharpen, bw, colorblind }) AdjustPanel.Children.Add(e);
         levels.IsExpanded = false;
         sharpen.IsExpanded = false;
         bw.IsExpanded = false;
@@ -1191,6 +1191,7 @@ public partial class MainWindow : Window
         ProfileNameBox.IsEnabled = has;
         ProfileHotkeyBox.IsEnabled = has;
         ProcessBox.IsEnabled = has;
+        PickAppBtn.IsEnabled = has;
         SaveProfileBtn.IsEnabled = has;
         DeleteProfileBtn.IsEnabled = has;
         _suppress = old;
@@ -1319,7 +1320,36 @@ public partial class MainWindow : Window
         });
     }
 
-    private void BrowseProcess_Click(object sender, RoutedEventArgs e)
+    private void PickApp_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = BuildAppMenu(RunningApps.List());
+        menu.PlacementTarget = PickAppBtn;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Running programs (a click adds or removes one) and, below them, picking a file.</summary>
+    private ContextMenu BuildAppMenu(IReadOnlyList<RunningApp> apps)
+    {
+        var menu = new ContextMenu();
+        menu.Items.Add(new MenuItem { Header = Loc.T(apps.Count > 0 ? "PickAppHeader" : "PickAppNone"), IsEnabled = false });
+        foreach (var app in apps)
+        {
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = app.Title, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280 });
+            text.Children.Add(new TextBlock { Text = app.ExeName, FontSize = 10.5, Foreground = (Brush)FindResource("Dim"), Margin = new Thickness(0, 1, 0, 0) });
+            var item = new MenuItem { Header = text, IsChecked = AutoProfileTracker.MatchesProcess(ProcessBox.Text, app.ExeName) };
+            item.Click += (_, _) => ProcessBox.Text = RunningApps.Toggle(ProcessBox.Text, app.ExeName);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var browse = new MenuItem { Header = Loc.T("PickAppBrowse") };
+        browse.Click += (_, _) => BrowseProcess();
+        menu.Items.Add(browse);
+        return menu;
+    }
+
+    private void BrowseProcess()
     {
         var dlg = new OpenFileDialog
         {

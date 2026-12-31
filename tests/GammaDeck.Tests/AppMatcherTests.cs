@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Xunit;
 
@@ -97,5 +98,22 @@ public sealed class AppMatcherTests
         var switchToCs = tracker.Evaluate("cs2.exe", profiles);
         Assert.Equal(AutoSwitchKind.Activate, switchToCs.Kind);
         Assert.Same(cs2, switchToCs.Profile);
+    }
+
+    [Theory]
+    [InlineData("", "HuntGame.exe", "HuntGame.exe")]
+    [InlineData("a.exe", "HuntGame.exe", "a.exe, HuntGame.exe")]
+    [InlineData("a.exe, huntgame", "HuntGame.exe", "a.exe")]
+    [InlineData("a.exe; b.exe,", "b.exe", "a.exe")]
+    public void Toggle_AddsOrRemovesOneName(string rule, string exe, string expected) =>
+        Assert.Equal(expected, RunningApps.Toggle(rule, exe));
+
+    [Fact]
+    public void RunningApps_ListsEachProgramOnceWithoutItself()
+    {
+        var apps = RunningApps.List();
+        Assert.Equal(apps.Count, apps.Select(a => a.ExeName.ToLowerInvariant()).Distinct().Count());
+        Assert.All(apps, a => Assert.False(string.IsNullOrWhiteSpace(a.Title)));
+        Assert.DoesNotContain(apps, a => a.ExeName.Equals("explorer.exe", System.StringComparison.OrdinalIgnoreCase));
     }
 }

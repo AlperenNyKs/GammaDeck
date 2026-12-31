@@ -134,18 +134,20 @@ internal static class ForegroundProcess
         return name;
     }
 
-    internal static string? FindExeName(uint pid)
+    internal static string? FindExeName(uint pid) => ExeNames().GetValueOrDefault(pid);
+
+    /// <summary>Executable name of every running process by id.</summary>
+    internal static Dictionary<uint, string> ExeNames()
     {
+        var names = new Dictionary<uint, string>();
         IntPtr snap = Native.CreateToolhelp32Snapshot(Native.TH32CS_SNAPPROCESS, 0);
-        if (snap == Native.INVALID_HANDLE_VALUE) return null;
+        if (snap == Native.INVALID_HANDLE_VALUE) return names;
         try
         {
             var entry = new Native.PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf<Native.PROCESSENTRY32W>() };
             for (bool ok = Native.Process32FirstW(snap, ref entry); ok; ok = Native.Process32NextW(snap, ref entry))
-            {
-                if (entry.th32ProcessID == pid) return entry.szExeFile;
-            }
-            return null;
+                names[entry.th32ProcessID] = entry.szExeFile;
+            return names;
         }
         finally
         {

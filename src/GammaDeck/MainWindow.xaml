@@ -144,8 +144,9 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBox x:Name="ProcessBox" Height="28" ToolTip="{DynamicResource ProcessTip}" TextChanged="ProfileField_Changed" />
-                                        <Button Grid.Column="1" Content="..." MinWidth="28" Width="28" Height="28" Padding="0" Margin="5,0,0,0"
-                                                ToolTip="{DynamicResource BrowseTip}" Click="BrowseProcess_Click" />
+                                        <Button x:Name="PickAppBtn" Grid.Column="1" MinWidth="28" Width="28" Height="28" Padding="0" Margin="5,0,0,0"
+                                                FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE70D;"
+                                                ToolTip="{DynamicResource PickAppTip}" Click="PickApp_Click" />
                                     </Grid>
                                 </Grid>
 
