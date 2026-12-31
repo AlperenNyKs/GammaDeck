@@ -135,12 +135,12 @@ internal sealed class CurveEditor : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         var area = Area;
-        var bg = new SolidColorBrush(Color.FromRgb(0x11, 0x14, 0x1A));
+        var bg = (Brush)FindResource("Bg");
         var border = new Pen((Brush)FindResource("Line"), 1);
         dc.DrawRoundedRectangle(bg, border, new Rect(0, 0, ActualWidth, ActualHeight), 8, 8);
 
         // Quarter grid and identity diagonal.
-        var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(0x22, 0x27, 0x33)), 1);
+        var gridPen = new Pen((Brush)FindResource("Card"), 1);
         for (int i = 1; i < 4; i++)
         {
             double gx = area.Left + area.Width * i / 4, gy = area.Top + area.Height * i / 4;
@@ -215,12 +215,12 @@ internal sealed class CurveEditor : FrameworkElement
                 txt,
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
-                new Typeface("Consolas"),
+                new Typeface("Cascadia Mono, Consolas"),
                 11,
                 (Brush)FindResource("Text"),
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            var pill = new Rect(area.Left + 4, area.Top + 4, ft.Width + 12, ft.Height + 6);
-            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(220, 0x1C, 0x20, 0x29)), border, pill, 5, 5);
+            var pill = new Rect(area.Right - ft.Width - 16, area.Bottom - ft.Height - 10, ft.Width + 12, ft.Height + 6);
+            dc.DrawRoundedRectangle((Brush)FindResource("Card"), border, pill, 5, 5);
             dc.DrawText(ft, new Point(pill.Left + 6, pill.Top + 3));
         }
     }

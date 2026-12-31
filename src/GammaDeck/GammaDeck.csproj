@@ -15,7 +15,11 @@
     <!-- WFO0003 suggests the WinForms startup API for DPI mode; this is a WPF app (WinForms only
          hosts the tray icon), so the manifest is the right place. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
-    <Version>1.3.0</Version>
+    <!-- The release workflow publishes this version when it reaches main and has no release yet. -->
+    <Version>1.5.0</Version>
+    <SatelliteResourceLanguages>en;tr</SatelliteResourceLanguages>
+    <!-- One small tray app: a background GC thread and heap only cost memory here. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <Product>GammaDeck</Product>
     <Description>Screen gamma, tone, color and curves control for games, via the GPU gamma ramp.</Description>
   </PropertyGroup>

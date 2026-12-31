@@ -32,12 +32,14 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private readonly DispatcherTimer _sharpTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
     private readonly Dictionary<int, Action> _hotkeys = new();
     private readonly AutoProfileTracker _autoTracker = new();
     private readonly QuickPanel _quick;
 
     private sealed record AppliedEntry(ColorSettings Settings, ushort[] Ramp);
-    private sealed record ProfileCardRef(Profile Profile, Border CardBorder, Border AccentBar, Ellipse ActiveDot);
+    private sealed record ProfileCardRef(Profile Profile, Border CardBorder, Border AccentBar, Ellipse ActiveDot, LutView Glyph);
     private sealed record SectionDotRef(Ellipse Dot, Func<bool> IsModified);
 
     /// <summary>Settings currently applied per display (device name). Re-applied by the timer.</summary>
@@ -49,6 +51,7 @@ public partial class MainWindow : Window
 
     /// <summary>Snapshot of manual state before auto-profile activated, restored when leaving the app.</summary>
     private readonly Dictionary<string, ColorSettings> _preAutoApplied = new();
+    private ColorSettings? _preAutoEffect;
     private ColorSettings _preAutoCurrent = new();
     private string _preAutoProfileName = "";
     private string _preAutoMonitor = "";
@@ -65,6 +68,14 @@ public partial class MainWindow : Window
     private bool _checkingUpdates;
     private bool _closed;
     private UpdateInfo? _availableUpdate;
+    private DownloadedSetup? _readySetup;
+    private string _updateProgress = "";
+    private bool _updateFailed;
+    private DateTime _lastUpdateCheck;
+    private Action? _undo;
+
+    /// <summary>Profile that was active before the current one ("" = none); see <see cref="AppConfig.HotkeyToggle"/>.</summary>
+    private string _previousProfileName = "";
 
     // Adjustment controls & card refs.
     private sealed record SliderBinding(ParamSlider Slider, Func<ColorSettings, double> Get, Action<ColorSettings, double> Set);
@@ -78,13 +89,14 @@ public partial class MainWindow : Window
     private int _curveIndex;
 
     // Preview.
-    private PreviewImage _previewSource = null!;
-    private WriteableBitmap _originalBmp = null!;
-    private WriteableBitmap _adjustedBmp = null!;
+    private PreviewImage? _previewSource; // loaded when before / after is first opened
+    private WriteableBitmap? _adjustedBmp;
+    private bool _comparing;
+    private bool _liveBeforeCompare;
     private double _splitRatio = 0.5;
     private bool _draggingSplit;
 
-    public MainWindow(GammaService gamma, AppConfig config)
+    public MainWindow(GammaService gamma, AppConfig config, bool resume = false)
     {
         InitializeComponent();
         _gamma = gamma;
@@ -110,6 +122,8 @@ public partial class MainWindow : Window
         _reapplyTimer.Tick += (_, _) => Reapply();
         _autoTimer.Tick += (_, _) => CheckForegroundApp();
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); RenderPreview(); };
+        _updateTimer.Tick += (_, _) => UpdateTick();
+        IsVisibleChanged += (_, _) => { if (IsVisible) SchedulePreview(); };
         _sharpTimer.Tick += (_, _) => { _sharpTimer.Stop(); PushSharpness(); };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _config.Save(); };
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -125,6 +139,8 @@ public partial class MainWindow : Window
         ReapplyCheck.IsChecked = _config.Reapply;
         AutoProfileCheck.IsChecked = _config.AutoProfile;
         StartupProfileCheck.IsChecked = _config.ApplyOnStartup;
+        HotkeyToggleCheck.IsChecked = _config.HotkeyToggle;
+        AutoUpdateCheck.IsChecked = _config.AutoUpdate;
         AutoStart.RefreshPath();
         StartupCheck.IsChecked = AutoStart.IsEnabled();
         ResetHotkeyBox.Text = _config.ResetHotkey;
@@ -132,24 +148,26 @@ public partial class MainWindow : Window
         OptionsVersionText.Text = $"GammaDeck {UpdateChecker.CurrentVersionText}";
         _suppress = false;
 
-        LoadPreviewSource();
         FillProfiles(0);
         LoadSliders();
         _reapplyTimer.IsEnabled = _config.Reapply;
         UpdateAutoTimerState();
-        BuildTrayMenu();
+        _tray.ContextMenuStrip = new Forms.ContextMenuStrip();
+        _tray.ContextMenuStrip.Opening += (_, e) => { FillTrayMenu(_tray.ContextMenuStrip); e.Cancel = false; };
         RegisterHotkeys();
         RefreshNotices();
 
         if (!_overlay.IsNeutral) ApplyOverlay();
-        if (_config.ApplyOnStartup && !string.IsNullOrEmpty(_config.LastProfile))
+        if ((_config.ApplyOnStartup || resume) && !string.IsNullOrEmpty(_config.LastProfile))
         {
             var startupProfile = _config.Profiles.FirstOrDefault(p => p.Name == _config.LastProfile);
             if (startupProfile != null) ApplyProfile(startupProfile, manual: false);
         }
         UpdateHeader();
         _ = RefreshSharpnessAsync();
+        UpdateChecker.CleanupDownloads();
         _ = CheckForUpdatesAsync(manual: false);
+        _updateTimer.Start();
     }
 
     // ================= State exposed to the tray quick panel =================
@@ -158,11 +176,17 @@ public partial class MainWindow : Window
     internal string ActiveProfileName => _activeProfileName;
     internal bool IsLive => _live;
     internal QuickOverlay Overlay => _overlay;
-    internal PreviewImage PreviewSource => _previewSource;
+    internal bool AutoSwitch => _config.AutoProfile;
     internal void QuickApplyProfile(Profile p) => ApplyProfile(p);
     internal void QuickReset() => ResetAll();
     internal void QuickOpen() => ShowFromTray();
     internal void QuickExit() => Close();
+
+    internal void SetAutoSwitch(bool on)
+    {
+        AutoProfileCheck.IsChecked = on;
+        AutoProfileCheck_Click(this, new RoutedEventArgs());
+    }
 
     internal void SetOverlay(double dimPercent, bool eyeCare)
     {
@@ -289,9 +313,7 @@ public partial class MainWindow : Window
     internal void SetLive(bool on)
     {
         _live = on;
-        _suppress = true;
-        LiveSwitch.IsChecked = on;
-        _suppress = false;
+        if (on && _comparing) ShowStage(comparing: false); // the screen shows the result again, so comparing is over
 
         if (on)
         {
@@ -368,6 +390,9 @@ public partial class MainWindow : Window
     {
         if (manual) _autoTracker.NotifyManualAction(ForegroundProcess.GetActiveProcessName());
 
+        Action? undo = manual && _profileDirty ? RememberEdits() : null;
+        if (_activeProfileName != profile.Name) _previousProfileName = _activeProfileName;
+
         string monitor = MonitorInfo.Resolve(profile.MonitorId, profile.Monitor, _gamma.Monitors);
         bool ok = Apply(monitor, profile.Settings, sharpness: true);
         _current = profile.Settings.Clone();
@@ -394,17 +419,49 @@ public partial class MainWindow : Window
             : autoProcessName != null
                 ? string.Format(Loc.T("StatusAutoApplied"), profile.Name, autoProcessName)
                 : string.Format(Loc.T("StatusApplied"), profile.Name);
-        SetStatus(status);
+        if (undo != null) status = string.Format(Loc.T("StatusEditsDropped"), profile.Name);
+        SetStatus(status, undo);
 
         if (manual && !_live) SetLive(true);
         UpdateHeader();
+    }
+
+    /// <summary>Keeps the unsaved edits of the selected profile and returns an action that brings them back.</summary>
+    private Action? RememberEdits()
+    {
+        if (SelectedProfile is not { } profile) return null;
+        var settings = _current.Clone();
+        string name = ProfileNameBox.Text, process = ProcessBox.Text;
+        return () =>
+        {
+            if (!_config.Profiles.Contains(profile)) return;
+            _profileDirty = false;
+            ApplyProfile(profile);
+            _current = settings;
+            ProfileNameBox.Text = name;
+            ProcessBox.Text = process;
+            LoadSliders();
+            OnEdited();
+        };
+    }
+
+    private void ProfileHotkeyPressed(Profile profile)
+    {
+        if (!_config.HotkeyToggle || !_live || _profileDirty || _activeProfileName != profile.Name)
+        {
+            ApplyProfile(profile);
+            return;
+        }
+        var previous = _config.Profiles.FirstOrDefault(p => p != profile && p.Name == _previousProfileName);
+        if (previous != null) ApplyProfile(previous);
+        else ResetAll();
     }
 
     private async Task RefreshSharpnessAsync()
     {
         string device = Targets(SelectedMonitor).FirstOrDefault() ?? "";
         var info = device.Length > 0 ? await Ddc.ReadSharpnessAsync(device) : null;
-        if (_closed) return;
+        if (_closed || device != (Targets(SelectedMonitor).FirstOrDefault() ?? "")) return; // another display was picked meanwhile
 
         _sharpSlider.IsEnabled = info != null;
         _sharpNote.SetResourceReference(TextBlock.TextProperty, info != null ? "SharpNote" : "SharpUnsupported");
@@ -520,22 +577,28 @@ public partial class MainWindow : Window
         var d = new ColorSettings();
         var light = Section("SectionLight", "\uE706", () =>
             {
-                _current.Gamma = d.Gamma; _current.Exposure = d.Exposure; _current.Brightness = d.Brightness;
-                _current.Contrast = d.Contrast; _current.BlackPoint = d.BlackPoint; _current.BlackLevel = d.BlackLevel;
-                _current.WhiteLevel = d.WhiteLevel; _current.Shadows = d.Shadows; _current.Highlights = d.Highlights;
+                _current.Gamma = d.Gamma; _current.Shadows = d.Shadows; _current.Highlights = d.Highlights;
+                _current.Brightness = d.Brightness; _current.Contrast = d.Contrast;
             },
-            () => _current.Gamma != d.Gamma || _current.Exposure != d.Exposure || _current.Brightness != d.Brightness
-               || _current.Contrast != d.Contrast || _current.BlackPoint != d.BlackPoint || _current.BlackLevel != d.BlackLevel
-               || _current.WhiteLevel != d.WhiteLevel || _current.Shadows != d.Shadows || _current.Highlights != d.Highlights,
+            () => _current.Gamma != d.Gamma || _current.Shadows != d.Shadows || _current.Highlights != d.Highlights
+               || _current.Brightness != d.Brightness || _current.Contrast != d.Contrast,
             Bind("Gamma", 0.3, 3, 1, 0.01, ParamSlider.Fixed2, s => s.Gamma, (s, v) => s.Gamma = v),
-            Bind("Exposure", -100, 100, 0, 1, ParamSlider.Signed, s => s.Exposure, (s, v) => s.Exposure = v),
+            Bind("Shadows", -100, 100, 0, 1, ParamSlider.Signed, s => s.Shadows, (s, v) => s.Shadows = v),
+            Bind("Highlights", -100, 100, 0, 1, ParamSlider.Signed, s => s.Highlights, (s, v) => s.Highlights = v),
             Bind("Brightness", -100, 100, 0, 1, ParamSlider.Signed, s => s.Brightness, (s, v) => s.Brightness = v),
-            Bind("Contrast", -100, 100, 0, 1, ParamSlider.Signed, s => s.Contrast, (s, v) => s.Contrast = v),
+            Bind("Contrast", -100, 100, 0, 1, ParamSlider.Signed, s => s.Contrast, (s, v) => s.Contrast = v));
+
+        var levels = Section("SectionLevels", "\uE9E9", () =>
+            {
+                _current.Exposure = d.Exposure; _current.BlackPoint = d.BlackPoint;
+                _current.BlackLevel = d.BlackLevel; _current.WhiteLevel = d.WhiteLevel;
+            },
+            () => _current.Exposure != d.Exposure || _current.BlackPoint != d.BlackPoint
+               || _current.BlackLevel != d.BlackLevel || _current.WhiteLevel != d.WhiteLevel,
+            Bind("Exposure", -100, 100, 0, 1, ParamSlider.Signed, s => s.Exposure, (s, v) => s.Exposure = v),
             Bind("BlackPoint", 0, 0.5, 0, 0.01, ParamSlider.Fixed2, s => s.BlackPoint, (s, v) => s.BlackPoint = v),
             Bind("BlackLevel", 0, 0.5, 0, 0.01, ParamSlider.Fixed2, s => s.BlackLevel, (s, v) => s.BlackLevel = v),
-            Bind("WhiteLevel", 0.5, 1, 1, 0.01, ParamSlider.Fixed2, s => s.WhiteLevel, (s, v) => s.WhiteLevel = v),
-            Bind("Shadows", -100, 100, 0, 1, ParamSlider.Signed, s => s.Shadows, (s, v) => s.Shadows = v),
-            Bind("Highlights", -100, 100, 0, 1, ParamSlider.Signed, s => s.Highlights, (s, v) => s.Highlights = v));
+            Bind("WhiteLevel", 0.5, 1, 1, 0.01, ParamSlider.Fixed2, s => s.WhiteLevel, (s, v) => s.WhiteLevel = v));
 
         var (wr, wg, wb) = ColorMath.KelvinToRgb(3000);
         var (cr, cg, cb) = ColorMath.KelvinToRgb(10000);
@@ -609,7 +672,8 @@ public partial class MainWindow : Window
             typeRow,
             Bind("Strength", 0, 100, 0, 1, ParamSlider.Percent, s => s.ColorblindStrength, (s, v) => s.ColorblindStrength = v));
 
-        foreach (var e in new[] { light, color, sharpen, bw, colorblind }) AdjustPanel.Children.Add(e);
+        foreach (var e in new[] { light, color, levels, sharpen, bw, colorblind }) AdjustPanel.Children.Add(e);
+        levels.IsExpanded = false;
         sharpen.IsExpanded = false;
         bw.IsExpanded = false;
         colorblind.IsExpanded = false;
@@ -637,10 +701,10 @@ public partial class MainWindow : Window
 
     private static readonly Brush[] CurveBrushes =
     {
-        new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x1A)),
-        new SolidColorBrush(Color.FromRgb(0xFF, 0x5A, 0x5A)),
-        new SolidColorBrush(Color.FromRgb(0x4F, 0xD2, 0x7A)),
-        new SolidColorBrush(Color.FromRgb(0x4F, 0x8B, 0xFF)),
+        new SolidColorBrush(Color.FromRgb(0xE8, 0x92, 0x2E)),
+        new SolidColorBrush(Color.FromRgb(0xE8, 0x6A, 0x5E)),
+        new SolidColorBrush(Color.FromRgb(0x6C, 0xC4, 0x7E)),
+        new SolidColorBrush(Color.FromRgb(0x6A, 0x9C, 0xF0)),
     };
 
     private void BuildCurvesPage()
@@ -736,16 +800,19 @@ public partial class MainWindow : Window
     {
         if (_suppress) return;
         _autoTracker.NotifyManualAction(ForegroundProcess.GetActiveProcessName());
-        if (!string.IsNullOrEmpty(_activeProfileName))
+        // Editing the active profile keeps it active ("edited"); anything else is a manual setting.
+        bool headerChanged = !_profileDirty;
+        if (_activeProfileName.Length > 0 && SelectedProfile?.Name != _activeProfileName)
         {
             _activeProfileName = "";
-            UpdateHeader();
+            headerChanged = true;
         }
         if (SelectedProfile != null)
         {
             _profileDirty = true;
             UpdateDirtyState();
         }
+        if (headerChanged) UpdateHeader();
         if (!keepPreset)
             foreach (RadioButton chip in PresetBar.Children) chip.IsChecked = false;
 
@@ -761,47 +828,80 @@ public partial class MainWindow : Window
         PreviewImage? img = null;
         if (!string.IsNullOrEmpty(_config.PreviewImage) && File.Exists(_config.PreviewImage))
             img = PreviewImage.Load(_config.PreviewImage);
-        _previewSource = img ?? PreviewImage.TestPattern();
-        _originalBmp = _previewSource.ToBitmap();
-        _adjustedBmp = new WriteableBitmap(_previewSource.Width, _previewSource.Height, 96, 96, PixelFormats.Bgra32, null);
-        OriginalImage.Source = _originalBmp;
-        RenderPreview();
-        if (_config.Profiles.Count > 0) BuildProfileCards();
-        _quick.Refresh();
+        SetPreviewSource(img ?? PreviewImage.TestPattern());
     }
 
+    private void SetPreviewSource(PreviewImage image)
+    {
+        _previewSource = image;
+        _adjustedBmp = new WriteableBitmap(image.Width, image.Height, 96, 96, PixelFormats.Bgra32, null);
+        OriginalImage.Source = image.ToBitmap();
+        AdjustedImage.Source = _adjustedBmp;
+        RenderPreview();
+    }
+
+    /// <summary>At most one render per timer interval, also while a slider is being dragged.</summary>
     private void SchedulePreview()
     {
-        _previewTimer.Stop();
-        _previewTimer.Start();
+        if (!_previewTimer.IsEnabled) _previewTimer.Start();
         _quick?.Refresh();
     }
 
     private void RenderPreview()
     {
-        if (_previewSource == null) return;
-        if (_live)
+        if (!IsVisible) return; // rendered when the window is shown again
+        if (_comparing)
         {
-            // The screen itself shows the result; rendering it again here would apply it twice.
-            AdjustedImage.Source = _originalBmp;
+            if (_previewSource == null) LoadPreviewSource();
+            else _previewSource.RenderInto(_adjustedBmp!, _current, _overlay);
+            UpdateSplit();
+            return;
         }
-        else
-        {
-            _previewSource.RenderInto(_adjustedBmp, _current, _overlay);
-            AdjustedImage.Source = _adjustedBmp;
-        }
-        UpdatePreviewMode();
+
+        var ramp = _current.BuildRamp(_overlay);
+        Scope.Ramp = ramp;
+        ScopeNearBlack.Text = ScopeChange(ramp, 13);  // 5 %
+        ScopeMid.Text = ScopeChange(ramp, 128);       // 50 %
+        ScopeWhite.Text = ScopeChange(ramp, 255);
     }
 
-    private void UpdatePreviewMode()
+    private static string ScopeChange(ushort[] ramp, int level) =>
+        $"{level / 2.55:0} → {LutView.OutputPercent(ramp, level):0}%";
+
+    /// <summary>
+    /// Before / after needs an untouched screen: with the ramp on, both halves would be changed again. So the
+    /// screen is switched off while comparing and put back afterwards.
+    /// </summary>
+    private void SetComparing(bool on)
     {
-        var split = _live ? Visibility.Collapsed : Visibility.Visible;
-        OriginalImage.Visibility = split;
-        SplitCanvas.Visibility = split;
-        OriginalTag.Visibility = split;
-        AdjustedTagText.SetResourceReference(TextBlock.TextProperty, _live ? "LiveOnScreen" : "Adjusted");
-        UpdateSplit();
+        if (on == _comparing) return;
+        ShowStage(on);
+        if (on)
+        {
+            _liveBeforeCompare = _live;
+            if (_live) SetLive(false);
+        }
+        else if (_liveBeforeCompare) SetLive(true);
+        SchedulePreview();
     }
+
+    private void ShowStage(bool comparing)
+    {
+        _comparing = comparing;
+        if (comparing) StageCompare.IsChecked = true;
+        else StageScope.IsChecked = true;
+        CompareTools.Visibility = ComparePage.Visibility = comparing ? Visibility.Visible : Visibility.Collapsed;
+        ScopePage.Visibility = comparing ? Visibility.Collapsed : Visibility.Visible;
+        if (comparing) return;
+        // Full-frame bitmaps (8-15 MB) are only worth keeping while they are on screen.
+        _previewSource = null;
+        _adjustedBmp = null;
+        OriginalImage.Source = AdjustedImage.Source = null;
+    }
+
+    private void StageScope_Click(object sender, RoutedEventArgs e) => SetComparing(false);
+
+    private void StageCompare_Click(object sender, RoutedEventArgs e) => SetComparing(true);
 
     private Rect ImageRect()
     {
@@ -839,7 +939,6 @@ public partial class MainWindow : Window
 
     private void PreviewHost_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_live) return;
         _draggingSplit = true;
         PreviewHost.CaptureMouse();
         SetSplitFromMouse(e);
@@ -847,7 +946,6 @@ public partial class MainWindow : Window
 
     private void PreviewHost_MouseMove(object sender, MouseEventArgs e)
     {
-        PreviewHost.Cursor = _live ? null : Cursors.SizeWE;
         if (_draggingSplit) SetSplitFromMouse(e);
     }
 
@@ -870,6 +968,7 @@ public partial class MainWindow : Window
         catch (Exception) { /* capture can fail on secure desktops */ }
         if (effect && _live) ApplyEffect();
         ShowFromTray();
+        SetComparing(true);
 
         if (shot == null) return;
         string path = IOPath.Combine(AppConfig.Dir, "preview.png");
@@ -884,14 +983,7 @@ public partial class MainWindow : Window
             _config.Save();
         }
         catch (Exception) { /* preview still works for this session */ }
-        _previewSource = shot;
-        _originalBmp = shot.ToBitmap();
-        _adjustedBmp = new WriteableBitmap(shot.Width, shot.Height, 96, 96, PixelFormats.Bgra32, null);
-        OriginalImage.Source = _originalBmp;
-        if (_live) SetStatus(Loc.T("CaptureHint"));
-        RenderPreview();
-        BuildProfileCards();
-        _quick.Refresh();
+        SetPreviewSource(shot);
     }
 
     private void LoadImage_Click(object sender, RoutedEventArgs e)
@@ -908,12 +1000,6 @@ public partial class MainWindow : Window
         _config.PreviewImage = "";
         _config.Save();
         LoadPreviewSource();
-    }
-
-    private void LiveSwitch_Click(object sender, RoutedEventArgs e)
-    {
-        if (_suppress) return;
-        SetLive(LiveSwitch.IsChecked == true);
     }
 
     private void PowerButton_Click(object sender, RoutedEventArgs e) => SetLive(PowerButton.IsChecked == true);
@@ -951,7 +1037,6 @@ public partial class MainWindow : Window
         _profileCards.Clear();
         NoProfilesText.Visibility = _config.Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        var thumbSrc = _previewSource?.Thumbnail(128);
         for (int i = 0; i < _config.Profiles.Count; i++)
         {
             int index = i;
@@ -965,23 +1050,8 @@ public partial class MainWindow : Window
                 Background = Brushes.Transparent,
             };
 
-            Border? thumbBorder = null;
-            if (thumbSrc != null)
-            {
-                var bmp = new WriteableBitmap(thumbSrc.Width, thumbSrc.Height, 96, 96, PixelFormats.Bgra32, null);
-                thumbSrc.RenderInto(bmp, p.Settings);
-                thumbBorder = new Border
-                {
-                    Width = 44,
-                    Height = 30,
-                    CornerRadius = new CornerRadius(5),
-                    ClipToBounds = true,
-                    Margin = new Thickness(0, 0, 9, 0),
-                    BorderBrush = (Brush)FindResource("Line"),
-                    BorderThickness = new Thickness(1),
-                    Child = new Image { Source = bmp, Stretch = Stretch.UniformToFill },
-                };
-            }
+            var glyph = LutView.Glyph(p.Settings);
+            glyph.Margin = new Thickness(0, 0, 10, 0);
 
             var activeDot = new Ellipse
             {
@@ -1030,11 +1100,8 @@ public partial class MainWindow : Window
             var row = new DockPanel { LastChildFill = true };
             DockPanel.SetDock(accentBar, Dock.Left);
             row.Children.Add(accentBar);
-            if (thumbBorder != null)
-            {
-                DockPanel.SetDock(thumbBorder, Dock.Left);
-                row.Children.Add(thumbBorder);
-            }
+            DockPanel.SetDock(glyph, Dock.Left);
+            row.Children.Add(glyph);
             row.Children.Add(textCol);
 
             var cardBorder = new Border
@@ -1058,14 +1125,10 @@ public partial class MainWindow : Window
             };
             btn.MouseEnter += (_, _) => UpdateProfileCardStates(hoverIndex: index);
             btn.MouseLeave += (_, _) => UpdateProfileCardStates();
-            btn.Click += (_, _) =>
-            {
-                _selectedProfileIndex = index;
-                ApplyProfile(p);
-            };
+            btn.Click += (_, _) => ApplyProfile(p);
 
             ProfileListPanel.Children.Add(btn);
-            _profileCards.Add(new ProfileCardRef(p, cardBorder, accentBar, activeDot));
+            _profileCards.Add(new ProfileCardRef(p, cardBorder, accentBar, activeDot, glyph));
         }
 
         UpdateProfileCardStates();
@@ -1111,6 +1174,7 @@ public partial class MainWindow : Window
             c.CardBorder.BorderBrush = (Brush)FindResource(isActive ? "AccentBorder" : (isSelected || isHovered) ? "LineHover" : "Line");
             c.AccentBar.Background = (Brush)FindResource(isActive ? "Accent" : isSelected ? "LineHover" : "Bg");
             if (!isActive && !isSelected) c.AccentBar.Background = Brushes.Transparent;
+            c.Glyph.Highlighted = isActive;
             c.ActiveDot.Visibility = isActive && _live ? Visibility.Visible : Visibility.Collapsed;
         }
     }
@@ -1138,6 +1202,7 @@ public partial class MainWindow : Window
     {
         bool show = SelectedProfile != null && _profileDirty;
         UnsavedBadge.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        RevertProfileBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         SaveProfileBtn.Style = (Style)FindResource(show ? "PrimaryButton" : typeof(Button));
     }
 
@@ -1154,7 +1219,6 @@ public partial class MainWindow : Window
         _autoTracker.Reset();
         _config.Save();
         FillProfiles(selectIndex);
-        BuildTrayMenu();
         RegisterHotkeys();
         UpdateAutoTimerState();
         _quick.Refresh();
@@ -1182,6 +1246,11 @@ public partial class MainWindow : Window
         SetStatus(nameTaken
             ? string.Format(Loc.T("StatusNameTaken"), name)
             : string.Format(Loc.T("StatusSaved"), p.Name));
+    }
+
+    private void RevertProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedProfile is { } p) ApplyProfile(p);
     }
 
     private void NewProfile_Click(object sender, RoutedEventArgs e)
@@ -1236,11 +1305,18 @@ public partial class MainWindow : Window
     {
         int index = _selectedProfileIndex;
         if (index < 0 || index >= _config.Profiles.Count) return;
-        if (_activeProfileName == _config.Profiles[index].Name) _activeProfileName = "";
+        var removed = _config.Profiles[index];
+        if (_activeProfileName == removed.Name) _activeProfileName = "";
         _config.Profiles.RemoveAt(index);
         _profileDirty = false;
         ProfilesChanged(Math.Max(0, index - 1));
         UpdateHeader();
+        SetStatus(string.Format(Loc.T("StatusDeleted"), removed.Name), () =>
+        {
+            int at = Math.Min(index, _config.Profiles.Count);
+            _config.Profiles.Insert(at, removed);
+            ProfilesChanged(at);
+        });
     }
 
     private void BrowseProcess_Click(object sender, RoutedEventArgs e)
@@ -1267,7 +1343,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < _config.Profiles.Count; i++)
         {
             var profile = _config.Profiles[i];
-            Register(ProfileHotkeyBase + i, profile.Hotkey, () => ApplyProfile(profile), failed);
+            Register(ProfileHotkeyBase + i, profile.Hotkey, () => ProfileHotkeyPressed(profile), failed);
         }
         if (failed.Count > 0) SetStatus(string.Format(Loc.T("StatusHotkeyFailed"), string.Join(", ", failed)));
     }
@@ -1307,7 +1383,6 @@ public partial class MainWindow : Window
         else if (SelectedProfile != null) SelectedProfile.Hotkey = text;
         _config.Save();
         BuildProfileCards();
-        BuildTrayMenu();
         RegisterHotkeys();
         _quick.Refresh();
     }
@@ -1364,6 +1439,19 @@ public partial class MainWindow : Window
         _config.Save();
     }
 
+    private void HotkeyToggleCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _config.HotkeyToggle = HotkeyToggleCheck.IsChecked == true;
+        _config.Save();
+    }
+
+    private void AutoUpdateCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _config.AutoUpdate = AutoUpdateCheck.IsChecked == true;
+        _config.Save();
+        if (_config.AutoUpdate) _ = CheckForUpdatesAsync(manual: false);
+    }
+
     private void StartupCheck_Click(object sender, RoutedEventArgs e)
     {
         if (AutoStart.Set(StartupCheck.IsChecked == true)) return;
@@ -1377,11 +1465,13 @@ public partial class MainWindow : Window
     private void CheckForegroundApp()
     {
         string? proc = ForegroundProcess.GetActiveProcessName();
+        if (proc == null) return; // no foreground window for a moment (Alt-Tab, mode switch): not a reason to switch
         bool wasAuto = _autoTracker.AutoActiveProfile != null;
         var decision = _autoTracker.Evaluate(proc, _config.Profiles);
 
         if (decision.Kind == AutoSwitchKind.Activate && decision.Profile != null)
         {
+            SetComparing(false); // a game came to the front while before / after was open
             if (!wasAuto) SnapshotPreAutoState();
             ApplyProfile(decision.Profile, manual: false, autoProcessName: proc);
         }
@@ -1396,6 +1486,7 @@ public partial class MainWindow : Window
         _preAutoApplied.Clear();
         foreach (var (device, entry) in _applied)
             _preAutoApplied[device] = entry.Settings.Clone();
+        _preAutoEffect = _effectSettings?.Clone();
         _preAutoCurrent = _current.Clone();
         _preAutoProfileName = _activeProfileName;
         _preAutoMonitor = SelectedMonitor;
@@ -1403,7 +1494,11 @@ public partial class MainWindow : Window
 
     private void RestorePreAutoState()
     {
+        // Displays can have been unplugged while the game ran.
+        foreach (string gone in _preAutoApplied.Keys.Except(_gamma.Monitors.Select(m => m.DeviceName)).ToList())
+            _preAutoApplied.Remove(gone);
         var toRestore = _gamma.Monitors
+            .Where(m => m.SupportsRamp)
             .Select(m => m.DeviceName)
             .Where(d => !_preAutoApplied.ContainsKey(d))
             .ToList();
@@ -1421,7 +1516,7 @@ public partial class MainWindow : Window
                 if (settings.Sharpness >= 0) _ = Ddc.SetSharpnessAsync(device, settings.Sharpness);
             }
         }
-        _effectSettings = _preAutoApplied.Values.FirstOrDefault()?.Clone();
+        _effectSettings = _preAutoEffect?.Clone();
         if (_live) ApplyEffect();
 
         _current = _preAutoCurrent.Clone();
@@ -1516,10 +1611,21 @@ public partial class MainWindow : Window
         HdrStatusText.Text = hdr.Count > 0 ? string.Format(Loc.T("HdrActiveShort"), hdrList) : Loc.T("HdrOff");
         HdrStatusText.Foreground = (Brush)FindResource(hdr.Count > 0 ? "WarnText" : "Success");
 
+        RefreshUpdateNotice();
+    }
+
+    private void RefreshUpdateNotice()
+    {
         bool hasUpdate = _availableUpdate != null;
         UpdateNotice.Visibility = hasUpdate ? Visibility.Visible : Visibility.Collapsed;
         if (_availableUpdate != null)
-            UpdateText.Text = string.Format(Loc.T("UpdateNotice"), _availableUpdate.Tag, UpdateChecker.CurrentVersionText);
+        {
+            UpdateText.Text = _updateProgress.Length > 0 ? _updateProgress
+                : _updateFailed ? Loc.T("UpdateInstallFailed")
+                : string.Format(Loc.T(_readySetup != null ? "UpdateReady" : "UpdateNotice"), _availableUpdate.Tag, UpdateChecker.CurrentVersionText);
+            UpdateBtn.IsEnabled = _updateProgress.Length == 0;
+            UpdateBtn.SetResourceReference(ContentProperty, CanInstallUpdate ? "UpdateInstallButton" : "UpdateButton");
+        }
 
         VersionPill.Background = (Brush)FindResource(hasUpdate ? "AccentSoft" : "Field");
         VersionPill.BorderBrush = (Brush)FindResource(hasUpdate ? "AccentBorder" : "Line");
@@ -1530,6 +1636,7 @@ public partial class MainWindow : Window
     {
         if (_checkingUpdates || _closed) return;
         _checkingUpdates = true;
+        _lastUpdateCheck = DateTime.UtcNow;
         if (manual) SetStatus(Loc.T("UpdateChecking"));
 
         try
@@ -1539,9 +1646,9 @@ public partial class MainWindow : Window
 
             if (update != null)
             {
+                if (update.Tag != _availableUpdate?.Tag) { DropReadySetup(); _updateFailed = false; }
                 _availableUpdate = update;
                 RefreshNotices();
-                BuildTrayMenu();
                 if (manual) SetStatus("");
             }
             else if (manual)
@@ -1557,9 +1664,84 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>A failed install falls back to the release page.</summary>
+    private bool CanInstallUpdate => _availableUpdate?.Setup != null && !_updateFailed;
+
+    /// <summary>
+    /// Every minute: look for a release a few times a day, download it outside of games and install it once
+    /// the user is away.
+    /// </summary>
+    private void UpdateTick()
+    {
+        if (DateTime.UtcNow - _lastUpdateCheck >= UpdateCheckInterval)
+        {
+            _ = CheckForUpdatesAsync(manual: false);
+            return;
+        }
+        if (!CanInstallUpdate || _updateProgress.Length > 0 || !_config.AutoUpdate || !UpdateChecker.IsInstalled) return;
+        if (_autoTracker.AutoActiveProfile != null || UserActivity.IsFullScreen()) return;
+
+        if (_readySetup == null) _ = DownloadUpdateAsync();
+        else if (!IsVisible && UserActivity.IsAway()) _ = InstallUpdateAsync();
+    }
+
+    private async Task<bool> DownloadUpdateAsync()
+    {
+        if (_readySetup != null) return true;
+        var update = _availableUpdate!;
+        ShowUpdateProgress(string.Format(Loc.T("UpdateDownloading"), 0));
+        try
+        {
+            var progress = new Progress<double>(p =>
+            {
+                if (_readySetup == null && _updateProgress.Length > 0) ShowUpdateProgress(string.Format(Loc.T("UpdateDownloading"), p));
+            });
+            _readySetup = await UpdateChecker.DownloadAsync(update, progress);
+        }
+        catch (Exception) { _updateFailed = true; }
+        ShowUpdateProgress("");
+        return _readySetup != null;
+    }
+
+    private async Task InstallUpdateAsync()
+    {
+        if (!await DownloadUpdateAsync() || _readySetup == null || _closed) return;
+        if (_profileDirty && IsVisible)
+        {
+            SetStatus(Loc.T("UpdateSaveFirst"));
+            return;
+        }
+
+        ShowUpdateProgress(Loc.T("UpdateInstalling"));
+        string args = IsVisible ? "" : AutoStart.MinimizedArg;
+        if (_live && _activeProfileName.Length > 0 && _activeProfileName == _config.LastProfile) args = $"{args} {App.ResumeArg}".Trim();
+        try { await UpdateChecker.InstallAsync(_readySetup, args); }
+        catch (Exception) { /* reported below */ }
+
+        // Setup closes this app before it replaces anything, so still being here means it did not work.
+        if (_closed) return;
+        DropReadySetup();
+        _updateFailed = true;
+        ShowUpdateProgress("");
+    }
+
+    private void DropReadySetup()
+    {
+        _readySetup?.Lock.Dispose();
+        _readySetup = null;
+    }
+
+    private void ShowUpdateProgress(string text)
+    {
+        _updateProgress = text;
+        if (!_closed) RefreshUpdateNotice();
+    }
+
     private void Update_Click(object sender, RoutedEventArgs e)
     {
-        if (_availableUpdate != null) UpdateChecker.OpenReleasePage(_availableUpdate.Url);
+        if (_availableUpdate == null) return;
+        if (CanInstallUpdate) _ = InstallUpdateAsync();
+        else UpdateChecker.OpenReleasePage(_availableUpdate.Url);
     }
 
     private void CheckUpdatesBtn_Click(object sender, RoutedEventArgs e) => _ = CheckForUpdatesAsync(manual: true);
@@ -1570,12 +1752,21 @@ public partial class MainWindow : Window
         _ = CheckForUpdatesAsync(manual: true);
     }
 
-    private void SetStatus(string text)
+    private void SetStatus(string text, Action? undo = null)
     {
+        _undo = undo;
+        UndoButton.Visibility = undo != null ? Visibility.Visible : Visibility.Collapsed;
         StatusText.Text = text;
         bool has = !string.IsNullOrEmpty(text);
         StatusText.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
         StatusDot.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        var undo = _undo;
+        SetStatus("");
+        undo?.Invoke();
     }
 
     /// <summary>Refreshes the title-bar power/profile pill, profile cards, tray tooltip, tray menu and quick panel.</summary>
@@ -1583,23 +1774,26 @@ public partial class MainWindow : Window
     {
         PowerButton.IsChecked = _live;
         LiveDot.Fill = (Brush)FindResource(_live ? "Success" : "Muted");
-        ActiveProfileText.Text = string.IsNullOrEmpty(_activeProfileName) ? Loc.T("ManualSettings") : _activeProfileName;
+        ActiveProfileText.Text = string.IsNullOrEmpty(_activeProfileName) ? Loc.T("ManualSettings")
+            : _profileDirty ? $"{_activeProfileName} · {Loc.T("Edited")}" : _activeProfileName;
         string target = (MonitorBox.SelectedItem as MonitorInfo)?.Label ?? "";
         ActiveStateText.Text = _live ? target : Loc.T("StateOff");
-        EditStateText.Text = string.Format(Loc.T("EditingTarget"), target);
+        // Dim and eye care are set in the tray panel but change what is on screen, so say so here.
+        string overlay = (_overlay.DimPercent > 0 ? $"{Loc.T("ScreenDim")} {_overlay.DimPercent:0}%  ·  " : "")
+                       + (_overlay.EyeCare ? $"{Loc.T("EyeCare")}  ·  " : "");
+        EditStateText.Text = overlay + string.Format(Loc.T("EditingTarget"), target);
 
         string tip = "GammaDeck" + (string.IsNullOrEmpty(_activeProfileName) ? "" : " - " + _activeProfileName) + (_live ? "" : " (off)");
         _tray.Text = tip.Length > 63 ? tip[..63] : tip;
         UpdateProfileCardStates();
-        BuildTrayMenu();
         _quick?.Refresh();
     }
 
     // ================= Window / tray =================
 
-    private void BuildTrayMenu()
+    private void FillTrayMenu(Forms.ContextMenuStrip menu)
     {
-        var menu = new Forms.ContextMenuStrip();
+        while (menu.Items.Count > 0) menu.Items[0].Dispose(); // disposing an item also removes it
         menu.Items.Add(Loc.T("TrayShow"), null, (_, _) => ShowFromTray());
         menu.Items.Add(new Forms.ToolStripSeparator());
         foreach (var profile in _config.Profiles)
@@ -1615,15 +1809,14 @@ public partial class MainWindow : Window
         menu.Items.Add(Loc.T("TrayReset"), null, (_, _) => ResetAll());
         if (_availableUpdate != null)
         {
-            var update = _availableUpdate;
-            menu.Items.Add(string.Format(Loc.T("TrayUpdate"), update.Tag), null, (_, _) => UpdateChecker.OpenReleasePage(update.Url));
+            menu.Items.Add(string.Format(Loc.T("TrayUpdate"), _availableUpdate.Tag), null, (_, _) =>
+            {
+                ShowFromTray();
+                if (_updateProgress.Length == 0) Update_Click(this, new RoutedEventArgs());
+            });
         }
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(Loc.T("TrayExit"), null, (_, _) => Close());
-
-        var old = _tray.ContextMenuStrip;
-        _tray.ContextMenuStrip = menu;
-        old?.Dispose();
     }
 
     private void ShowFromTray()
@@ -1691,12 +1884,20 @@ public partial class MainWindow : Window
         MaxButtonIcon.Text = max ? "\uE923" : "\uE922";
     }
 
-    private void Minimize_Click(object sender, RoutedEventArgs e) => Hide();
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void Maximize_Click(object sender, RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    /// <summary>
+    /// The X keeps the app in the tray, so hotkeys and colors stay. A real close (tray "Exit", shutdown, or
+    /// the installer's close request) goes through Window.Close.
+    /// </summary>
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        SetComparing(false);
+        Hide();
+    }
 
     private void Root_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -1713,6 +1914,7 @@ public partial class MainWindow : Window
         _reapplyTimer.Stop();
         _autoTimer.Stop();
         _previewTimer.Stop();
+        _updateTimer.Stop();
         _sharpTimer.Stop();
         if (_saveTimer.IsEnabled)
         {

@@ -52,7 +52,7 @@ internal sealed class AutoProfileTracker
     /// Evaluates the current foreground process and returns whether a profile should be
     /// activated or the pre-auto state should be restored.
     /// </summary>
-    public AutoSwitchDecision Evaluate(string? foregroundProcessName, IReadOnlyList<Profile> profiles, string selfProcessName = "GammaDeck")
+    public AutoSwitchDecision Evaluate(string? foregroundProcessName, IReadOnlyList<Profile> profiles, string selfProcessName = ForegroundProcess.SelfName)
     {
         string fg = NormalizeProcessName(foregroundProcessName);
         string self = NormalizeProcessName(selfProcessName);
@@ -89,7 +89,7 @@ internal sealed class AutoProfileTracker
     /// Call when the user manually applies a profile, adjusts sliders, or resets.
     /// Suppresses auto-switching for the current foreground app until focus moves away.
     /// </summary>
-    public void NotifyManualAction(string? foregroundProcessName, string selfProcessName = "GammaDeck")
+    public void NotifyManualAction(string? foregroundProcessName, string selfProcessName = ForegroundProcess.SelfName)
     {
         AutoActiveProfile = null;
         string fg = NormalizeProcessName(foregroundProcessName);
@@ -110,6 +110,8 @@ internal sealed class AutoProfileTracker
 /// </summary>
 internal static class ForegroundProcess
 {
+    internal const string SelfName = "GammaDeck";
+
     private static uint _cachedPid;
     private static string? _cachedName;
 
@@ -120,6 +122,8 @@ internal static class ForegroundProcess
 
         _ = Native.GetWindowThreadProcessId(hwnd, out uint pid);
         if (pid == 0) return null;
+        // The exe can have any name (e.g. "GammaDeck (1).exe"); the tracker knows this app as "GammaDeck".
+        if (pid == (uint)Environment.ProcessId) return SelfName;
 
         // Only take a new snapshot when the foreground process changes.
         if (pid == _cachedPid && _cachedName != null) return _cachedName;

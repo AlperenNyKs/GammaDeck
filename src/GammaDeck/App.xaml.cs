@@ -24,7 +24,7 @@ public partial class App : Application
         }
 
         // A second instance would capture an already-modified ramp as "original".
-        _singleInstance = new Mutex(true, @"Local\GammaDeck.SingleInstance", out bool first);
+        _singleInstance = new Mutex(true, AppInstance.KernelName("SingleInstance"), out bool first);
         if (!first)
         {
             // Starting the exe again while GammaDeck sits in the tray should bring it up, not do nothing.
@@ -48,14 +48,17 @@ public partial class App : Application
         Loc.Apply(string.IsNullOrEmpty(config.Language) ? Loc.SystemDefault() : config.Language);
 
         _gamma = new GammaService();
-        var window = new MainWindow(_gamma, config);
+        var window = new MainWindow(_gamma, config, resume: e.Args.Contains(ResumeArg));
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         ThreadPool.RegisterWaitForSingleObject(_showEvent,
             (_, _) => window.Dispatcher.BeginInvoke(window.QuickOpen), null, Timeout.Infinite, executeOnlyOnce: false);
         if (!e.Args.Contains(AutoStart.MinimizedArg)) window.Show();
     }
 
-    private const string ShowEventName = @"Local\GammaDeck.Show";
+    /// <summary>Passed by the installer after a silent update: put the last profile back.</summary>
+    public const string ResumeArg = "--resume";
+
+    private static readonly string ShowEventName = AppInstance.KernelName("Show");
     private EventWaitHandle? _showEvent;
 
     [DllImport("user32.dll")]

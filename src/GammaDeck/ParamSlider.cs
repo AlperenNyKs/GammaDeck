@@ -9,8 +9,8 @@ using System.Windows.Shapes;
 namespace GammaDeck;
 
 /// <summary>
-/// Label + modified indicator + numeric value + slider row. The accent fill runs from the default
-/// value to the current value. Double-click the label or right-click to reset; type into the value to set it.
+/// Label + reset button (when modified) + numeric value + slider row. A notch marks the default and the
+/// accent fill runs from it to the current value. Double-click the label or right-click to reset; type into the value to set it.
 /// </summary>
 internal sealed class ParamSlider : UserControl
 {
@@ -20,8 +20,9 @@ internal sealed class ParamSlider : UserControl
     private readonly TextBox _valueBox;
     private readonly Rectangle _fill;
     private readonly Border _track;
+    private readonly Rectangle _notch;
     private readonly Canvas _canvas;
-    private readonly Ellipse _dot;
+    private readonly Button _reset;
     private readonly Func<double, string> _format;
     private bool _silent;
 
@@ -52,19 +53,24 @@ internal sealed class ParamSlider : UserControl
             if (e.ClickCount == 2) { SetValueFromUser(Default); e.Handled = true; }
         };
 
-        _dot = new Ellipse
+        _reset = new Button
         {
-            Width = 5,
-            Height = 5,
-            Fill = (Brush)FindResource("Accent"),
-            Margin = new Thickness(6, 1, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
+            Style = (Style)FindResource("Ghost"),
+            Content = "\uE7A7",
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 10,
+            MinWidth = 0,
+            Padding = new Thickness(4, 2, 4, 2),
+            Margin = new Thickness(4, 0, 0, 0),
+            Foreground = (Brush)FindResource("Accent"),
+            Visibility = Visibility.Hidden, // keeps the row height steady
         };
+        _reset.SetResourceReference(ToolTipProperty, "Reset");
+        _reset.Click += (_, _) => SetValueFromUser(Default);
 
         var labelStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         labelStack.Children.Add(label);
-        labelStack.Children.Add(_dot);
+        labelStack.Children.Add(_reset);
 
         _valueBox = new TextBox
         {
@@ -97,6 +103,8 @@ internal sealed class ParamSlider : UserControl
             Visibility = trackBrush != null ? Visibility.Collapsed : Visibility.Visible,
         };
         _canvas = new Canvas { IsHitTestVisible = false };
+        _notch = new Rectangle { Width = 1.5, Height = 11, Fill = (Brush)FindResource("Muted") };
+        _canvas.Children.Add(_notch);
         _canvas.Children.Add(_fill);
 
         _slider = new Slider
@@ -169,15 +177,17 @@ internal sealed class ParamSlider : UserControl
         bool modified = IsModified;
         if (!_valueBox.IsKeyboardFocused) _valueBox.Text = _format(_slider.Value);
         _valueBox.Foreground = (Brush)FindResource(modified ? "Accent" : "Dim");
-        _dot.Visibility = modified ? Visibility.Visible : Visibility.Collapsed;
+        _reset.Visibility = modified ? Visibility.Visible : Visibility.Hidden;
     }
 
     private void UpdateFill()
     {
         double w = _canvas.ActualWidth;
-        if (w <= 0 || _fill.Visibility != Visibility.Visible) return;
+        if (w <= 0) return;
         double X(double v) => ThumbWidth / 2 + (v - _slider.Minimum) / (_slider.Maximum - _slider.Minimum) * (w - ThumbWidth);
         double a = X(Default), b = X(_slider.Value);
+        Canvas.SetLeft(_notch, a - _notch.Width / 2);
+        Canvas.SetTop(_notch, (_canvas.ActualHeight - _notch.Height) / 2);
         Canvas.SetLeft(_fill, Math.Min(a, b));
         Canvas.SetTop(_fill, (_canvas.ActualHeight - _fill.Height) / 2);
         _fill.Width = Math.Abs(b - a);

@@ -2,30 +2,30 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Surface & color palette (Modern Dark Studio) -->
-    <SolidColorBrush x:Key="Bg" Color="#0F1115" />
-    <SolidColorBrush x:Key="Panel" Color="#161920" />
-    <SolidColorBrush x:Key="Card" Color="#1C2029" />
-    <SolidColorBrush x:Key="Field" Color="#222732" />
-    <SolidColorBrush x:Key="FieldHover" Color="#2A303D" />
-    <SolidColorBrush x:Key="Line" Color="#2D3340" />
-    <SolidColorBrush x:Key="LineHover" Color="#3F4758" />
+    <SolidColorBrush x:Key="Bg" Color="#111110" />
+    <SolidColorBrush x:Key="Panel" Color="#181816" />
+    <SolidColorBrush x:Key="Card" Color="#1F1F1C" />
+    <SolidColorBrush x:Key="Field" Color="#262622" />
+    <SolidColorBrush x:Key="FieldHover" Color="#2F2F2A" />
+    <SolidColorBrush x:Key="Line" Color="#32322D" />
+    <SolidColorBrush x:Key="LineHover" Color="#4A4A42" />
 
-    <SolidColorBrush x:Key="Text" Color="#E6E9EF" />
-    <SolidColorBrush x:Key="Dim" Color="#8B94A5" />
-    <SolidColorBrush x:Key="Muted" Color="#5D6575" />
+    <SolidColorBrush x:Key="Text" Color="#EEEDE8" />
+    <SolidColorBrush x:Key="Dim" Color="#A3A198" />
+    <SolidColorBrush x:Key="Muted" Color="#6B6A62" />
 
-    <SolidColorBrush x:Key="Accent" Color="#FF7A1A" />
-    <SolidColorBrush x:Key="AccentHover" Color="#FF9447" />
-    <SolidColorBrush x:Key="AccentDim" Color="#3D2412" />
-    <SolidColorBrush x:Key="AccentSoft" Color="#24FF7A1A" />
-    <SolidColorBrush x:Key="AccentBorder" Color="#88FF7A1A" />
+    <SolidColorBrush x:Key="Accent" Color="#E8922E" />
+    <SolidColorBrush x:Key="AccentHover" Color="#F2A64C" />
+    <SolidColorBrush x:Key="AccentDim" Color="#3A2712" />
+    <SolidColorBrush x:Key="AccentSoft" Color="#22E8922E" />
+    <SolidColorBrush x:Key="AccentBorder" Color="#80E8922E" />
 
-    <SolidColorBrush x:Key="Success" Color="#3DD68C" />
-    <SolidColorBrush x:Key="WarnBg" Color="#261F12" />
-    <SolidColorBrush x:Key="WarnLine" Color="#634B1F" />
-    <SolidColorBrush x:Key="WarnText" Color="#F4C15D" />
-    <SolidColorBrush x:Key="Danger" Color="#E5484D" />
-    <SolidColorBrush x:Key="DangerSoft" Color="#2E1618" />
+    <SolidColorBrush x:Key="Success" Color="#4CC38A" />
+    <SolidColorBrush x:Key="WarnBg" Color="#262012" />
+    <SolidColorBrush x:Key="WarnLine" Color="#5E4A20" />
+    <SolidColorBrush x:Key="WarnText" Color="#E9BE62" />
+    <SolidColorBrush x:Key="Danger" Color="#D9534F" />
+    <SolidColorBrush x:Key="DangerSoft" Color="#2C1716" />
 
     <!-- Typography helpers -->
     <Style x:Key="Header" TargetType="TextBlock">
@@ -48,16 +48,22 @@
     </Style>
 
     <Style x:Key="Value" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
+    <Style x:Key="ScopeValue" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Margin" Value="0,3,0,0" />
+    </Style>
+
     <!-- ValueBox (inline numeric input for ParamSlider) -->
     <Style x:Key="ValueBox" TargetType="TextBox">
-        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="Background" Value="Transparent" />
@@ -146,7 +152,7 @@
 
     <!-- Primary Accent Button -->
     <Style x:Key="PrimaryButton" TargetType="Button">
-        <Setter Property="Foreground" Value="#14161A" />
+        <Setter Property="Foreground" Value="#14140F" />
         <Setter Property="Background" Value="{StaticResource Accent}" />
         <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -272,7 +278,7 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource Accent}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" />
-                            <Setter Property="Foreground" Value="#14161A" />
+                            <Setter Property="Foreground" Value="#14140F" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -291,7 +297,7 @@
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                         <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" VerticalAlignment="Center"
                                 Background="{StaticResource Field}" BorderBrush="{StaticResource LineHover}" BorderThickness="1">
-                            <Path x:Name="Mark" Data="M3,8 L6.2,11.2 L12.5,4.5" Stroke="#14161A"
+                            <Path x:Name="Mark" Data="M3,8 L6.2,11.2 L12.5,4.5" Stroke="#14140F"
                                   StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   StrokeLineJoin="Round" Visibility="Collapsed" />
                         </Border>
@@ -458,8 +464,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
-                    <Border x:Name="T" Width="14" Height="14" CornerRadius="7" Background="#F0F3F8"
-                            BorderBrush="#14161A" BorderThickness="2" />
+                    <Border x:Name="T" Width="14" Height="14" CornerRadius="7" Background="#EEEDE8"
+                            BorderBrush="#14140F" BorderThickness="2" />
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="T" Property="Background" Value="{StaticResource AccentHover}" />
@@ -539,8 +545,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
-                    <Border x:Name="T" Width="14" Height="14" CornerRadius="7" Background="#F0F3F8"
-                            BorderBrush="#161920" BorderThickness="2">
+                    <Border x:Name="T" Width="14" Height="14" CornerRadius="7" Background="#EEEDE8"
+                            BorderBrush="#181816" BorderThickness="2">
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.45" />
                         </Border.Effect>
@@ -670,7 +676,7 @@
                             <Setter TargetName="Track" Property="Background" Value="{StaticResource Accent}" />
                             <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource Accent}" />
                             <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
-                            <Setter TargetName="Knob" Property="Fill" Value="#14161A" />
+                            <Setter TargetName="Knob" Property="Fill" Value="#14140F" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -682,12 +688,11 @@
     <Style x:Key="Section" TargetType="Expander">
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="IsExpanded" Value="True" />
-        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Margin" Value="0,0,0,4" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Expander">
-                    <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Line}"
-                            BorderThickness="1" CornerRadius="10" Padding="10,4">
+                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="4,2,4,4">
                         <DockPanel>
                             <ToggleButton DockPanel.Dock="Top" Cursor="Hand" Focusable="False"
                                           IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
@@ -769,6 +774,35 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource Field}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource LineHover}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- On / off tile in the tray quick panel -->
+    <Style x:Key="ToggleTile" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd" Background="{StaticResource Card}" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <DockPanel>
+                            <Ellipse x:Name="Dot" DockPanel.Dock="Right" Width="7" Height="7" Fill="{StaticResource Muted}" VerticalAlignment="Center" />
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Field}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBorder}" />
+                            <Setter TargetName="Dot" Property="Fill" Value="{StaticResource Accent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

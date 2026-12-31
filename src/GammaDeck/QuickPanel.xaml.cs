@@ -1,15 +1,14 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 
 namespace GammaDeck;
 
-/// <summary>Small panel shown above the tray icon: power, profile tiles, screen dim, eye care.</summary>
+/// <summary>Small panel shown above the tray icon: power, profiles, screen dim, eye care.</summary>
 public partial class QuickPanel : Window
 {
     private readonly MainWindow _owner;
@@ -31,6 +30,7 @@ public partial class QuickPanel : Window
         // A click on the tray icon first deactivates (hides) the panel; don't reopen it on that same click.
         if ((DateTime.Now - _hiddenAt).TotalMilliseconds < 300) return;
         _screen = ScreenPlacement.MonitorAtCursor(); // the tray icon that was just clicked
+        _rowsKey = "";
         Show();
         Refresh();
         PlaceAboveTray();
@@ -65,91 +65,72 @@ public partial class QuickPanel : Window
         StateText.Text = _owner.IsLive ? Loc.T("StateOn") : Loc.T("StateOff");
         StateDot.Fill = (Brush)FindResource(_owner.IsLive ? "Success" : "Muted");
 
-        string hotkey = "";
-        foreach (var p in _owner.Profiles)
-            if (p.Name == active) hotkey = p.Hotkey;
-        HotkeyText.Text = hotkey;
-        HotkeyBadge.Visibility = hotkey.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-
         var overlay = _owner.Overlay;
         if (Math.Abs(DimSlider.Value - overlay.DimPercent) > 0.5) DimSlider.Value = overlay.DimPercent;
         DimValue.Text = $"{overlay.DimPercent:0}%";
-        EyeCareState.Text = overlay.EyeCare ? Loc.T("StateOn") : Loc.T("StateOff");
-        EyeCareButton.Background = (Brush)FindResource(overlay.EyeCare ? "AccentSoft" : "Card");
-        EyeCareButton.BorderBrush = (Brush)FindResource(overlay.EyeCare ? "AccentBorder" : "Line");
+        EyeCareButton.IsChecked = overlay.EyeCare;
+        AutoSwitchButton.IsChecked = _owner.AutoSwitch;
 
-        BuildTiles(active);
+        BuildRows(active);
         _suppress = false;
     }
 
-    private void BuildTiles(string active)
+    private string _rowsKey = "";
+
+    /// <summary>One row per profile. Refresh also runs on every slider step, so rows are only rebuilt when they changed.</summary>
+    private void BuildRows(string active)
     {
-        TilePanel.Children.Clear();
-        int count = _owner.Profiles.Count;
-        TilePanel.Columns = count >= 3 ? 3 : 2;
-        TilePanel.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        string key = _owner.IsLive + "|" + active + "|" + string.Join("|", _owner.Profiles.Select(p => p.Name + "\t" + p.Hotkey));
+        if (key == _rowsKey) return;
+        _rowsKey = key;
 
-        var source = _owner.PreviewSource?.Thumbnail(184);
-        for (int i = 0; i < count; i++)
+        ProfileRows.Children.Clear();
+        foreach (var profile in _owner.Profiles)
         {
-            var p = _owner.Profiles[i];
-            bool isActive = !string.IsNullOrEmpty(active) && p.Name == active;
+            var p = profile;
+            bool isActive = active.Length > 0 && p.Name == active;
 
-            var stack = new StackPanel();
-            if (source != null)
+            var glyph = LutView.Glyph(p.Settings);
+            glyph.Highlighted = isActive;
+            glyph.Margin = new Thickness(0, 0, 10, 0);
+
+            var row = new DockPanel();
+            DockPanel.SetDock(glyph, Dock.Left);
+            row.Children.Add(glyph);
+            if (p.Hotkey.Length > 0)
             {
-                var bmp = new WriteableBitmap(source.Width, source.Height, 96, 96, PixelFormats.Bgra32, null);
-                source.RenderInto(bmp, p.Settings);
-
-                var thumbGrid = new Grid();
-                thumbGrid.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
-                if (isActive && _owner.IsLive)
+                var hotkey = new TextBlock
                 {
-                    thumbGrid.Children.Add(new Ellipse
-                    {
-                        Width = 7,
-                        Height = 7,
-                        Fill = (Brush)FindResource("Success"),
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        VerticalAlignment = VerticalAlignment.Top,
-                        Margin = new Thickness(0, 4, 4, 0),
-                    });
-                }
-
-                stack.Children.Add(new Border
-                {
-                    CornerRadius = new CornerRadius(6),
-                    ClipToBounds = true,
-                    Height = 46,
-                    BorderBrush = (Brush)FindResource("Line"),
-                    BorderThickness = new Thickness(1),
-                    Child = thumbGrid,
-                });
+                    Text = p.Hotkey,
+                    FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                    FontSize = 10.5,
+                    Foreground = (Brush)FindResource("Dim"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(8, 0, 0, 0),
+                };
+                DockPanel.SetDock(hotkey, Dock.Right);
+                row.Children.Add(hotkey);
             }
-
-            stack.Children.Add(new TextBlock
+            row.Children.Add(new TextBlock
             {
                 Text = p.Name,
-                FontSize = 11,
+                FontSize = 12.5,
                 FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
-                Foreground = (Brush)FindResource(isActive ? "Accent" : "Text"),
-                Margin = new Thickness(0, 5, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
             });
 
-            var tile = new Button
+            var button = new Button
             {
                 Style = (Style)FindResource("Tile"),
-                Margin = new Thickness(0, 0, i % TilePanel.Columns == TilePanel.Columns - 1 ? 0 : 6, 6),
-                Padding = new Thickness(5),
-                Content = stack,
-                ToolTip = string.IsNullOrEmpty(p.Hotkey) ? p.Name : $"{p.Name}  ({p.Hotkey})",
-                Background = (Brush)FindResource(isActive ? "AccentSoft" : "Card"),
-                BorderBrush = (Brush)FindResource(isActive ? "AccentBorder" : "Line"),
+                Margin = new Thickness(0, 0, 0, 4),
+                Padding = new Thickness(7, 6, 10, 6),
+                Content = row,
+                Background = (Brush)FindResource(isActive ? "AccentSoft" : "Panel"),
+                BorderBrush = isActive ? (Brush)FindResource("AccentBorder") : Brushes.Transparent,
             };
-            tile.Click += (_, _) => _owner.QuickApplyProfile(p);
-            TilePanel.Children.Add(tile);
+            button.Click += (_, _) => _owner.QuickApplyProfile(p);
+            ProfileRows.Children.Add(button);
         }
     }
 
@@ -164,6 +145,8 @@ public partial class QuickPanel : Window
 
     private void EyeCare_Click(object sender, RoutedEventArgs e) =>
         _owner.SetOverlay(_owner.Overlay.DimPercent, !_owner.Overlay.EyeCare);
+
+    private void AutoSwitch_Click(object sender, RoutedEventArgs e) => _owner.SetAutoSwitch(AutoSwitchButton.IsChecked == true);
 
     private void Open_Click(object sender, RoutedEventArgs e) => _owner.QuickOpen();
 

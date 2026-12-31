@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace GammaDeck.Tests;
@@ -91,5 +92,83 @@ public sealed class ServiceAndUpdateTests : IDisposable
         var update = UpdateChecker.ParseLatestRelease(json, new Version(1, 0, 0, 0));
         Assert.NotNull(update);
         Assert.Equal(UpdateChecker.ReleasesPageUrl, update!.Url);
+    }
+
+    private const string Sha = "2358016819d3c8d05427618de8fd54e86b58fd1d71ec785de93d91e21e2d00e0";
+
+    private static UpdateInfo? ParseWithAsset(string name, string url, string digest) =>
+        UpdateChecker.ParseLatestRelease($$"""
+            {
+              "tag_name": "v1.6.0",
+              "assets": [
+                { "name": "notes.txt", "browser_download_url": "https://github.com/AlperenNyKs/GammaDeck/releases/download/v1.6.0/notes.txt" },
+                { "name": "{{name}}", "browser_download_url": "{{url}}", "digest": "{{digest}}", "size": 42 }
+              ]
+            }
+            """, new Version(1, 5, 0));
+
+    private const string SetupName = "GammaDeck-Setup-1.6.0.exe";
+    private const string SetupUrl = "https://github.com/AlperenNyKs/GammaDeck/releases/download/v1.6.0/" + SetupName;
+
+    [Fact]
+    public void ParseLatestRelease_FindsVerifiedSetup()
+    {
+        var setup = ParseWithAsset(SetupName, SetupUrl, "sha256:" + Sha)!.Setup;
+        Assert.NotNull(setup);
+        Assert.Equal(SetupName, setup!.Name);
+        Assert.Equal(Sha, setup.Sha256);
+        Assert.Equal(42, setup.Size);
+    }
+
+    [Theory]
+    [InlineData(SetupName, "https://evil.example.com/AlperenNyKs/GammaDeck/releases/download/v1.6.0/x.exe", "sha256:" + Sha)]
+    [InlineData(SetupName, "http://github.com/AlperenNyKs/GammaDeck/releases/download/v1.6.0/x.exe", "sha256:" + Sha)]
+    [InlineData(SetupName, "https://github.com/someone/GammaDeck/releases/download/v1.6.0/x.exe", "sha256:" + Sha)]
+    [InlineData(SetupName, SetupUrl, "")]
+    [InlineData(SetupName, SetupUrl, "sha256:abc")]
+    [InlineData("GammaDeck.exe", SetupUrl, "sha256:" + Sha)]
+    [InlineData("GammaDeck-Setup-/../x.exe", SetupUrl, "sha256:" + Sha)]
+    public void ParseLatestRelease_OffersOnlyThePageWithoutTrustedSetup(string name, string url, string digest)
+    {
+        var update = ParseWithAsset(name, url, digest);
+        Assert.NotNull(update);
+        Assert.Null(update!.Setup);
+    }
+
+    [Fact]
+    public async Task OpenVerifiedAsync_ChecksHashAndLocksFile()
+    {
+        Directory.CreateDirectory(_tempDir);
+        string path = Path.Combine(_tempDir, "setup.exe");
+        File.WriteAllText(path, "installer");
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => UpdateChecker.OpenVerifiedAsync(path, Sha));
+        using (await UpdateChecker.OpenVerifiedAsync(path, sha.ToLowerInvariant()))
+            Assert.Throws<IOException>(() => File.WriteAllText(path, "changed"));
+    }
+
+    [Fact]
+    public void LoadState_KeepsOnlyCompleteRamps()
+    {
+        Directory.CreateDirectory(_tempDir);
+        string path = Path.Combine(_tempDir, "original-ramps.json");
+        Assert.Empty(GammaService.LoadState(path));
+
+        var ramp = new ColorSettings().BuildRamp();
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(
+            new System.Collections.Generic.Dictionary<string, ushort[]> { ["good"] = ramp, ["short"] = new ushort[10] }));
+        var state = GammaService.LoadState(path);
+        Assert.Equal(ramp, Assert.Single(state).Value);
+
+        File.WriteAllText(path, "{ broken");
+        Assert.Empty(GammaService.LoadState(path));
+    }
+
+    [Fact]
+    public void OutputPercent_ReportsNeutralAndLiftedLevels()
+    {
+        Assert.Equal(50, LutView.OutputPercent(new ColorSettings().BuildRamp(), 128), 0);
+        Assert.True(LutView.OutputPercent(new ColorSettings { Gamma = 1.6 }.BuildRamp(), 13) > 12);
     }
 }
