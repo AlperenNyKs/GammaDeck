@@ -262,11 +262,16 @@ internal static class CoverArt
         catch (Exception) { return null; }
     }
 
-    /// <summary>The whole picture, decoded no larger than it can be shown.</summary>
-    public static Task<BitmapSource?> LoadWideAsync(string path, int maxPixelWidth) => Task.Run(() =>
+    /// <summary>The whole picture, decoded no larger than it can be shown, and where its subject is.</summary>
+    public static Task<(BitmapSource? Image, double Focus)> LoadWideAsync(string path, int maxPixelWidth, double focus) => Task.Run(() =>
     {
-        try { return Size(path) is { } s ? Decode(path, Math.Min(s.Width, maxPixelWidth)) : null; }
-        catch (Exception) { return null; }
+        try
+        {
+            if (Size(path) is not { } s) return (null, 0.5);
+            var image = Decode(path, Math.Min(s.Width, maxPixelWidth));
+            return ((BitmapSource?)image, focus < 0 ? FindFocus(image) : focus);
+        }
+        catch (Exception) { return (null, 0.5); }
     });
 
     /// <summary>

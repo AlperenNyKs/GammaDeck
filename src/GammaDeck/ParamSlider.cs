@@ -24,6 +24,10 @@ internal sealed class ParamSlider : UserControl
     private readonly Canvas _canvas;
     private readonly Button _reset;
     private readonly Func<double, string> _format;
+    private readonly Grid _root;
+    private readonly Grid _sliderGrid;
+    private readonly StackPanel _labels;
+    private bool _compact;
     private bool _silent;
 
     public double Default { get; }
@@ -37,7 +41,6 @@ internal sealed class ParamSlider : UserControl
     {
         Default = defaultValue;
         _format = format;
-        Margin = new Thickness(0, 3, 0, 5);
 
         var label = new TextBlock
         {
@@ -136,17 +139,40 @@ internal sealed class ParamSlider : UserControl
         sliderGrid.Children.Add(_slider);
         sliderGrid.SizeChanged += (_, _) => UpdateFill();
 
-        var top = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(_valueBox, Dock.Right);
-        top.Children.Add(_valueBox);
-        top.Children.Add(labelStack);
-
-        var root = new StackPanel();
-        root.Children.Add(top);
-        root.Children.Add(sliderGrid);
-        Content = root;
+        _root = new Grid();
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        _root.ColumnDefinitions.Add(new ColumnDefinition());
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetColumn(_valueBox, 2);
+        _sliderGrid = sliderGrid;
+        _labels = labelStack;
+        _root.Children.Add(labelStack);
+        _root.Children.Add(_valueBox);
+        _root.Children.Add(sliderGrid);
+        Content = _root;
+        Arrange(compact: false);
 
         UpdateText();
+    }
+
+    /// <summary>One line (label, slider, value) instead of two, for when there is little height.</summary>
+    public bool Compact
+    {
+        get => _compact;
+        set { if (_compact != value) Arrange(value); }
+    }
+
+    private void Arrange(bool compact)
+    {
+        _compact = compact;
+        Margin = compact ? new Thickness(0, 1, 0, 2) : new Thickness(0, 3, 0, 5);
+        _root.ColumnDefinitions[0].Width = new GridLength(compact ? 128 : 0);
+        Grid.SetColumnSpan(_labels, compact ? 1 : 2);
+        Grid.SetRow(_sliderGrid, compact ? 0 : 1);
+        Grid.SetColumn(_sliderGrid, compact ? 1 : 0);
+        Grid.SetColumnSpan(_sliderGrid, compact ? 1 : 3);
     }
 
     public double Value

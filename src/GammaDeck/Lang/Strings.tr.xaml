@@ -186,6 +186,7 @@
     <sys:String x:Key="MoveLeft">Sola al</sys:String>
     <sys:String x:Key="MoveRight">Sağa al</sys:String>
     <sys:String x:Key="StatusOrderSaved">Sıra kaydedildi</sys:String>
+    <sys:String x:Key="PictureEdgeTip">Görseli büyütmek ya da küçültmek için sürükle, varsayılan boy için çift tıkla</sys:String>
     <sys:String x:Key="CoverAuto">Oyun görseli (otomatik)</sys:String>
     <sys:String x:Key="CoverBuiltIn">Hazır görsel</sys:String>
     <sys:String x:Key="CoverFile">Dosyadan seç...</sys:String>
