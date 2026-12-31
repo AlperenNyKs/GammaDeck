@@ -24,7 +24,6 @@
     <sys:String x:Key="Hotkey">Hotkey</sys:String>
     <sys:String x:Key="Process">App / Game</sys:String>
     <sys:String x:Key="ProcessTip">Executable name(s), e.g. EscapeFromTarkov.exe (comma-separated).</sys:String>
-    <sys:String x:Key="BrowseTip">Select an executable (.exe)</sys:String>
     <sys:String x:Key="HotkeyTip">Click, then press a key combination. Backspace clears it.</sys:String>
     <sys:String x:Key="SaveTip">Store the current colors, display and app rule in the selected profile</sys:String>
     <sys:String x:Key="NewProfile">Profile</sys:String>
@@ -180,4 +179,10 @@
     <sys:String x:Key="UpdateInstalling">Installing the update, GammaDeck will restart...</sys:String>
     <sys:String x:Key="UpdateInstallFailed">The update could not be installed. You can download it from the release page.</sys:String>
     <sys:String x:Key="UpdateSaveFirst">Save or discard your profile changes first, then update.</sys:String>
+
+    <!-- v1.6 -->
+    <sys:String x:Key="PickAppTip">Pick a running game or app</sys:String>
+    <sys:String x:Key="PickAppHeader">Running now</sys:String>
+    <sys:String x:Key="PickAppNone">No open games or apps found</sys:String>
+    <sys:String x:Key="PickAppBrowse">Choose a file...</sys:String>
 </ResourceDictionary>

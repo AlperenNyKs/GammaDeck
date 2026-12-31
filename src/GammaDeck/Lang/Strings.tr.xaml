@@ -24,7 +24,6 @@
     <sys:String x:Key="Hotkey">Kısayol</sys:String>
     <sys:String x:Key="Process">Oyun</sys:String>
     <sys:String x:Key="ProcessTip">Uygulama dosya ad(lar)ı, örn. EscapeFromTarkov.exe (virgülle ayırın).</sys:String>
-    <sys:String x:Key="BrowseTip">Uygulama (.exe) seç</sys:String>
     <sys:String x:Key="HotkeyTip">Tıklayın, sonra tuş kombinasyonuna basın. Backspace temizler.</sys:String>
     <sys:String x:Key="SaveTip">Mevcut renkleri, ekranı ve uygulama kuralını seçili profile kaydet</sys:String>
     <sys:String x:Key="NewProfile">Profil</sys:String>
@@ -180,4 +179,10 @@
     <sys:String x:Key="UpdateInstalling">Güncelleme kuruluyor, GammaDeck yeniden açılacak...</sys:String>
     <sys:String x:Key="UpdateInstallFailed">Güncelleme kurulamadı. Sürüm sayfasından indirebilirsin.</sys:String>
     <sys:String x:Key="UpdateSaveFirst">Önce profil değişikliklerini kaydet ya da geri al, sonra güncelle.</sys:String>
+
+    <!-- v1.6 -->
+    <sys:String x:Key="PickAppTip">Açık oyun veya uygulamayı seç</sys:String>
+    <sys:String x:Key="PickAppHeader">Şu an açık</sys:String>
+    <sys:String x:Key="PickAppNone">Açık oyun ya da uygulama bulunamadı</sys:String>
+    <sys:String x:Key="PickAppBrowse">Dosyadan seç...</sys:String>
 </ResourceDictionary>

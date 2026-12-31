@@ -15,7 +15,7 @@ UI in **English and Turkish** (switchable, defaults to the system language).
 - **Monitor Sharpness (DDC/CI):** Reads and adjusts hardware monitor sharpness over `dxva2.dll` (VCP `0x87`) on supported displays
 - **Before / After Preview:** Built-in test pattern, custom image loading, or one-click screen capture with a draggable split slider (the screen shows its original colors while you compare) and quick presets (*Default, Night, Vivid, Warm, Cinema, Daylight*)
 - **Tray Quick Panel:** Left-click the tray icon for instant profile switching, **Screen Dim** (0–80%), and **Eye Care** (4200 K) overlay, and an auto-switch toggle
-- **Profiles, Hotkeys & Auto-Switch:** Per-monitor or all-monitor profiles with global hotkeys (defaults: `Ctrl+Alt+1`, `Ctrl+Alt+2`; reset: `Ctrl+Alt+0`) and automatic foreground app/game switching (`EscapeFromTarkov.exe`, restores previous colors on Alt-Tab)
+- **Profiles, Hotkeys & Auto-Switch:** Per-monitor or all-monitor profiles with global hotkeys (defaults: `Ctrl+Alt+1`, `Ctrl+Alt+2`; reset: `Ctrl+Alt+0`) and automatic foreground app/game switching (`EscapeFromTarkov.exe`, restores previous colors on Alt-Tab); pick a running game from a list instead of looking for its exe
 - **Installer & automatic updates:** new versions are downloaded outside of games, verified by SHA-256 and installed while you are away (can be turned off)
 - **Safe Lifecycle:** Original gamma ramps, color matrix, and DDC/CI sharpness are restored on exit and on crashes, and are remembered even if the process is killed; optional 2.5 s re-apply and `GdiIcmGammaRange` / HDR detection
 
@@ -27,7 +27,7 @@ GammaDeck uses standard Windows APIs only:
 - `GetDeviceGammaRamp` / `SetDeviceGammaRamp` (GDI) for tone and white-balance LUTs
 - `MagSetFullscreenColorEffect` (Windows Magnification API, same mechanism as built-in Windows color filters) for Saturation, Black & White, and Colorblind matrices
 - `GetVCPFeatureAndVCPFeatureReply` / `SetVCPFeature` (`dxva2.dll` DDC/CI) for hardware sharpness
-- `GetForegroundWindow` + `CreateToolhelp32Snapshot` when auto-profile switching is enabled (never opens a handle to game processes)
+- `GetForegroundWindow` + `CreateToolhelp32Snapshot` when auto-profile switching is enabled (never opens a handle to game processes; the list of running games uses `EnumWindows` and the same snapshot)
 
 It does **not** inject into, hook, overlay, or read memory of game processes. (No warranty: every game's rules are its own.)
 
@@ -81,7 +81,7 @@ Set the `GAMMADECK_DATA` environment variable to a folder to run a build with it
 - **3 Bölmeli Stüdyo Arayüzü:** Sol panelde görsel profil kartları, ortada ayarların koyu, orta ve açık tonlara etkisini gösteren canlı eğri, sürgülü Önce/Sonra karşılaştırması ve hazır ayarlar, sağda Işık/Renk/Keskinlik/Siyah-Beyaz/Renk Körlüğü, Etkileşimli Eğriler, Kanal bazlı ayar ve Seçenekler.
 - **Tepsi Hızlı Paneli:** Tepsi simgesine sol tıklayarak profiller arası hızlı geçiş yapabilir, **Ekran Karartma (%0–80)** ve **Göz Koruma (4200 K)** açabilirsiniz.
 - **Nasıl çalışır / anti-cheat:** Ton/gama için Windows GDI `SetDeviceGammaRamp`, doygunluk/renk körlüğü için Windows Büyütme API'si (`Magnification.dll`), keskinlik için DDC/CI (`dxva2.dll`) kullanır. Uygulama/oyun algılama aktifken yalnızca ön plandaki pencerenin `.exe` adını (`GetForegroundWindow` + `CreateToolhelp32Snapshot`) okur; oyun process'ine handle açmaz, enjeksiyon veya bellek okuma yapmaz.
-- **Profiller, kısayollar ve otomatik geçiş:** Varsayılan `Ctrl+Alt+1` (Masaüstü), `Ctrl+Alt+2` (Tarkov Gece), `Ctrl+Alt+0` (sıfırla). Her profile uygulama/oyun adı (örn. `EscapeFromTarkov.exe`) bağlanabilir; Alt-Tab ile çıkıldığında önceki renkler otomatik geri yüklenir. Ayarlar `%AppData%\GammaDeck\config.json` içindedir.
+- **Profiller, kısayollar ve otomatik geçiş:** Varsayılan `Ctrl+Alt+1` (Masaüstü), `Ctrl+Alt+2` (Tarkov Gece), `Ctrl+Alt+0` (sıfırla). Her profile uygulama/oyun adı (örn. `EscapeFromTarkov.exe`) bağlanabilir, oyun açıksa listeden tek tıkla seçilir; Alt-Tab ile çıkıldığında önceki renkler otomatik geri yüklenir. Ayarlar `%AppData%\GammaDeck\config.json` içindedir.
 - **GdiIcmGammaRange:** Windows güçlü eğrileri varsayılan olarak reddeder. `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ICM` altında `GdiIcmGammaRange` = 256 (DWORD) bu sınırı kaldırır. Uygulama bunu sessizce yapmaz; yönetici onayı (UAC) isteyen bir buton sunar.
 - **HDR:** HDR açıkken gama eğrisi etkisizdir; uygulama uyarı gösterir.
 - **Kurulum ve güncelleme:** [Releases](../../releases) sayfasındaki `GammaDeck-Setup-x.y.z.exe` yönetici izni istemeden kurar, profilleriniz korunur. Yeni sürümler oyun dışında indirilir, SHA-256 ile doğrulanır ve siz bilgisayar başında değilken kurulur (Seçenekler'den kapatılabilir). X düğmesi uygulamayı tepside tutar; çıkış tepsi menüsündedir.
